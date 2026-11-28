@@ -55,3 +55,6 @@ String money(num v) {
   }
   return '${neg ? '-' : ''}GH₵ ${buf.toString()}.${parts[1]}';
 }
+
+/// Money text that the PDF default font can draw (no cedi sign).
+String moneyPlain(num v) => money(v).replaceFirst('GH₵', 'GHS');

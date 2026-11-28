@@ -5,6 +5,7 @@ import 'accounts.dart';
 import 'attendance.dart';
 import 'home.dart';
 import 'members.dart';
+import 'more.dart';
 import 'util.dart';
 import 'widgets.dart';
 
@@ -241,6 +242,7 @@ class _MainShellState extends State<MainShell> {
           const MembersTab(),
           const AttendanceTab(),
           const AccountsTab(),
+          MoreTab(prefs: widget.prefs),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -265,6 +267,10 @@ class _MainShellState extends State<MainShell> {
               icon: Icon(Icons.account_balance_wallet_outlined),
               selectedIcon: Icon(Icons.account_balance_wallet),
               label: 'Accounts'),
+          NavigationDestination(
+              icon: Icon(Icons.apps_outlined),
+              selectedIcon: Icon(Icons.apps),
+              label: 'More'),
         ],
       ),
     );

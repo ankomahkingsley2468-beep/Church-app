@@ -248,4 +248,32 @@ class Db {
     await db.delete('transactions', where: 'id=?', whereArgs: [id]);
     _bump();
   }
+
+  // --------------------------------------------------------------- analysis
+
+  static Future<List<Rec>> memberAttendanceStats() async {
+    final db = await open();
+    return db.rawQuery(
+        'SELECT m.id, m.name, COUNT(a.id) AS c FROM members m LEFT JOIN attendance a ON a.member_id = m.id GROUP BY m.id ORDER BY c DESC, m.name COLLATE NOCASE');
+  }
+
+  static Future<List<Rec>> membersPerMonth() async {
+    final db = await open();
+    return db.rawQuery(
+        'SELECT substr(created, 1, 7) AS ym, COUNT(*) AS c FROM members WHERE created IS NOT NULL GROUP BY ym ORDER BY ym');
+  }
+
+  static Future<List<Rec>> cashflow() async {
+    final db = await open();
+    return db.rawQuery(
+        'SELECT substr(date, 1, 7) AS ym, type, SUM(amount) AS total FROM transactions GROUP BY ym, type ORDER BY ym');
+  }
+
+  static Future<List<Rec>> categoryTotals(DateTime month, String type) async {
+    final db = await open();
+    final args = <Object?>[type, ..._monthRange(month)];
+    return db.rawQuery(
+        'SELECT category, SUM(amount) AS total FROM transactions WHERE type=? AND date >= ? AND date < ? GROUP BY category ORDER BY total DESC',
+        args);
+  }
 }

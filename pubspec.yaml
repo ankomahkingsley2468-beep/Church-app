@@ -1,7 +1,7 @@
 name: church_app
 description: Church registration app (offline)
 publish_to: 'none'
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -17,6 +17,9 @@ dependencies:
   shared_preferences: ^2.2.3
   crypto: ^3.0.3
   mobile_scanner: '>=5.2.3 <9.0.0'
+  pdf: '>=3.10.8 <4.0.0'
+  share_plus: '>=10.0.0 <11.0.0'
+  url_launcher: ^6.3.0
 
 flutter:
   uses-material-design: true
