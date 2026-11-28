@@ -24,12 +24,27 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Use a stable signing key
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f signing/debug.keystore ]; then
+            mkdir -p signing
+            keytool -genkey -keystore signing/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            git config user.email "build@church.app"
+            git config user.name "Church Build"
+            git add signing/debug.keystore
+            git commit -q -m "Add signing key so app updates install over each other"
+            git push origin HEAD:main
+          fi
+          cp signing/debug.keystore ~/.android/debug.keystore
+
       - name: Generate Android project files
         run: |
           flutter create --org com.church --project-name church_app --platforms android _gen
           cp -r _gen/android ./android
           rm -rf _gen
           sed -i 's/android:label="[^"]*"/android:label="Church Register"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
 
       - name: Get packages
         run: flutter pub get
@@ -45,7 +60,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk church-register.apk
           gh release create "v0.1.${{ github.run_number }}" church-register.apk \
             --title "Church Register build ${{ github.run_number }}" \
-            --notes "Phase 1: PIN lock, member records, photos, QR codes."
+            --notes "Phase 2: new design, QR attendance, church accounts."
 
       - name: Save build log to a branch
         if: always()
