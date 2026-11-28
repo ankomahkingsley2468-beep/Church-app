@@ -35,7 +35,8 @@ jobs:
         run: flutter pub get
 
       - name: Build release APK
-        run: flutter build apk --release
+        shell: bash
+        run: flutter build apk --release 2>&1 | tee build.log
 
       - name: Publish APK as a release
         env:
@@ -45,3 +46,16 @@ jobs:
           gh release create "v0.1.${{ github.run_number }}" church-register.apk \
             --title "Church Register build ${{ github.run_number }}" \
             --notes "Phase 1: PIN lock, member records, photos, QR codes."
+
+      - name: Save build log to a branch
+        if: always()
+        run: |
+          git config user.email "build@church.app"
+          git config user.name "Church Build"
+          tail -n 200 build.log > /tmp/build.log || echo "no log" > /tmp/build.log
+          git checkout --orphan buildlog
+          git rm -rf . -q
+          cp /tmp/build.log build.log
+          git add build.log
+          git commit -q -m "build log ${{ github.run_number }}"
+          git push -f origin buildlog
