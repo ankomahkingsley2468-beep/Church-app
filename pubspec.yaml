@@ -1,0 +1,21 @@
+name: church_app
+description: Church registration app (offline)
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite: ^2.3.3
+  path_provider: ^2.1.3
+  path: ^1.9.0
+  image_picker: ^1.1.2
+  qr_flutter: ^4.1.0
+  shared_preferences: ^2.2.3
+  crypto: ^3.0.3
+
+flutter:
+  uses-material-design: true
