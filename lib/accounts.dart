@@ -160,7 +160,7 @@ class _AccountsTabState extends State<AccountsTab> {
         items.where((t) => filter == 'all' || t['type'] == filter).toList();
 
     return Scaffold(
-      body: Column(
+      body: withBg(Column(
         children: [
           GradientHeader(
             bottomPadding: 18,
@@ -279,7 +279,7 @@ class _AccountsTabState extends State<AccountsTab> {
                   ),
           ),
         ],
-      ),
+      )),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: kNavy,
         foregroundColor: Colors.white,

@@ -46,6 +46,9 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="Church Register"/' android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <queries><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent><intent><action android:name="android.intent.action.VIEW" /><data android:scheme="sms" /></intent></queries>\n    <application#' android/app/src/main/AndroidManifest.xml
 
+      - name: Install app icon
+        run: cp -r icons/. android/app/src/main/res/
+
       - name: Get packages
         run: flutter pub get
 
@@ -60,7 +63,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk church-register.apk
           gh release create "v0.1.${{ github.run_number }}" church-register.apk \
             --title "Church Register build ${{ github.run_number }}" \
-            --notes "Phase 3: exports, analysis charts, SMS and WhatsApp, settings."
+            --notes "Phase 4: roles, backup and restore, audit log, birthdays, new look."
 
       - name: Save build log to a branch
         if: always()

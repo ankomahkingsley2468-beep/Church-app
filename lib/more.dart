@@ -2,23 +2,31 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'analysis.dart';
-import 'db.dart';
 import 'export.dart';
 import 'messages.dart';
+import 'settings.dart';
 import 'util.dart';
 import 'widgets.dart';
 
 class MoreTab extends StatelessWidget {
   final SharedPreferences prefs;
-  const MoreTab({super.key, required this.prefs});
+  final UserRole role;
+  final VoidCallback onLock;
+  const MoreTab(
+      {super.key,
+      required this.prefs,
+      required this.role,
+      required this.onLock});
 
   String get church => prefs.getString('church') ?? 'Church';
 
   Widget _item(BuildContext context, IconData icon, Color color, String title,
-      String subtitle, Widget page) {
+      String subtitle,
+      {Widget? page, VoidCallback? onTap}) {
     return AppCard(
-      onTap: () =>
-          Navigator.push(context, MaterialPageRoute(builder: (_) => page)),
+      onTap: onTap ??
+          () => Navigator.push(
+              context, MaterialPageRoute(builder: (_) => page!)),
       child: Row(
         children: [
           Container(
@@ -52,41 +60,67 @@ class MoreTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Column(
-        children: [
-          GradientHeader(
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('More',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800)),
-                Text('Reports, messages and settings',
-                    style: TextStyle(color: Colors.white70)),
-              ],
+      body: withBg(
+        Column(
+          children: [
+            GradientHeader(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('More',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w800)),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Reports, messages and settings',
+                            style: TextStyle(color: Colors.white70)),
+                      ),
+                      RoleBadge(role.label),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.only(top: 10, bottom: 24),
-              children: [
-                _item(context, Icons.insights, kNavy, 'Church analysis',
-                    'Attendance, growth and account charts',
-                    const AnalysisScreen()),
-                _item(context, Icons.ios_share, kGreen, 'Export reports',
-                    'PDF, CSV (Excel) and Word files',
-                    ExportScreen(church: church)),
-                _item(context, Icons.sms, kAmber, 'Send messages',
-                    'SMS and WhatsApp to members',
-                    MessagesScreen(church: church)),
-                _item(context, Icons.settings, kMuted, 'Settings',
-                    'Church name and admin PIN', SettingsScreen(prefs: prefs)),
-              ],
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(top: 10, bottom: 24),
+                children: [
+                  if (role.canViewAnalysis)
+                    _item(context, Icons.insights, kNavy, 'Church analysis',
+                        'Attendance, growth and account charts',
+                        page: const AnalysisScreen()),
+                  if (role.canExport)
+                    _item(context, Icons.ios_share, kGreen, 'Export reports',
+                        'PDF, CSV (Excel) and Word files',
+                        page: ExportScreen(church: church)),
+                  if (role.canMessage)
+                    _item(context, Icons.sms, kAmber, 'Send messages',
+                        'SMS and WhatsApp to members',
+                        page: MessagesScreen(church: church)),
+                  _item(
+                      context,
+                      Icons.settings,
+                      kMuted,
+                      'Settings',
+                      role.isAdmin
+                          ? 'Church name, PINs, backup and restore'
+                          : 'Your PIN and auto-lock',
+                      page: SettingsScreen(prefs: prefs, role: role)),
+                  if (role.isAdmin)
+                    _item(context, Icons.history, kBlue, 'Audit log',
+                        'Who changed what, and when',
+                        page: const AuditLogScreen()),
+                  _item(context, Icons.switch_account, kRed,
+                      'Lock or switch role', 'Sign out and choose a role',
+                      onTap: onLock),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -177,7 +211,7 @@ class _ExportScreenState extends State<ExportScreen> {
     final church = widget.church;
     return Scaffold(
       appBar: AppBar(title: const Text('Export reports')),
-      body: ListView(
+      body: withBg(ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [
           if (busy) const LinearProgressIndicator(),
@@ -219,144 +253,7 @@ class _ExportScreenState extends State<ExportScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// -------------------------------------------------------------- Settings
-
-class SettingsScreen extends StatefulWidget {
-  final SharedPreferences prefs;
-  const SettingsScreen({super.key, required this.prefs});
-
-  @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController name;
-  final oldPin = TextEditingController();
-  final newPin = TextEditingController();
-  final newPin2 = TextEditingController();
-  String? nameMsg;
-  String? pinMsg;
-  bool pinOk = false;
-
-  @override
-  void initState() {
-    super.initState();
-    name = TextEditingController(text: widget.prefs.getString('church') ?? '');
-  }
-
-  Future<void> _saveName() async {
-    final n = name.text.trim();
-    if (n.isEmpty) {
-      setState(() => nameMsg = 'Enter the church name');
-      return;
-    }
-    await widget.prefs.setString('church', n);
-    dataVersion.value++;
-    setState(() => nameMsg = 'Saved');
-  }
-
-  Future<void> _savePin() async {
-    if (hashPin(oldPin.text) != widget.prefs.getString('pin')) {
-      setState(() {
-        pinOk = false;
-        pinMsg = 'Current PIN is wrong';
-      });
-      return;
-    }
-    if (newPin.text.length < 4) {
-      setState(() {
-        pinOk = false;
-        pinMsg = 'New PIN must be at least 4 digits';
-      });
-      return;
-    }
-    if (newPin.text != newPin2.text) {
-      setState(() {
-        pinOk = false;
-        pinMsg = 'The new PINs do not match';
-      });
-      return;
-    }
-    await widget.prefs.setString('pin', hashPin(newPin.text));
-    oldPin.clear();
-    newPin.clear();
-    newPin2.clear();
-    setState(() {
-      pinOk = true;
-      pinMsg = 'PIN changed';
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const Text('Church name',
-              style: TextStyle(fontWeight: FontWeight.w800, color: kNavy)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: name,
-            textCapitalization: TextCapitalization.words,
-            decoration: deco('Church name', icon: Icons.church_outlined),
-          ),
-          if (nameMsg != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(nameMsg!,
-                  style: TextStyle(
-                      color: nameMsg == 'Saved' ? kGreen : kRed)),
-            ),
-          const SizedBox(height: 10),
-          FilledButton(
-              style: bigButton,
-              onPressed: _saveName,
-              child: const Text('Save name')),
-          const SizedBox(height: 28),
-          const Text('Change admin PIN',
-              style: TextStyle(fontWeight: FontWeight.w800, color: kNavy)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: oldPin,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            decoration: deco('Current PIN', icon: Icons.lock_outline),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: newPin,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            decoration: deco('New PIN', icon: Icons.lock_reset),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: newPin2,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            decoration: deco('Confirm new PIN', icon: Icons.lock_reset),
-          ),
-          if (pinMsg != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(pinMsg!,
-                  style: TextStyle(color: pinOk ? kGreen : kRed)),
-            ),
-          const SizedBox(height: 10),
-          FilledButton(
-              style: bigButton,
-              onPressed: _savePin,
-              child: const Text('Change PIN')),
-          const SizedBox(height: 24),
-        ],
-      ),
+      )),
     );
   }
 }

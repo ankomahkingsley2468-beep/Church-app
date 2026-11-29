@@ -8,7 +8,7 @@ import 'widgets.dart';
 const _qrPrefix = 'CHURCH-MEMBER:';
 
 /// Asks for a service name and date, creates it, then opens it.
-Future<void> startNewService(BuildContext context) async {
+Future<void> startNewService(BuildContext context, UserRole role) async {
   final result = await showModalBottomSheet<Map<String, String>>(
     context: context,
     isScrollControlled: true,
@@ -21,7 +21,7 @@ Future<void> startNewService(BuildContext context) async {
   final id = await Db.createService(result['name']!, result['date']!);
   if (!context.mounted) return;
   await Navigator.push(context,
-      MaterialPageRoute(builder: (_) => ServiceScreen(serviceId: id)));
+      MaterialPageRoute(builder: (_) => ServiceScreen(serviceId: id, role: role)));
 }
 
 class NewServiceSheet extends StatefulWidget {
@@ -109,7 +109,8 @@ class _NewServiceSheetState extends State<NewServiceSheet> {
 // ------------------------------------------------------------------- Tab
 
 class AttendanceTab extends StatefulWidget {
-  const AttendanceTab({super.key});
+  final UserRole role;
+  const AttendanceTab({super.key, required this.role});
 
   @override
   State<AttendanceTab> createState() => _AttendanceTabState();
@@ -139,7 +140,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Column(
+      body: withBg(Column(
         children: [
           GradientHeader(
             child: Column(
@@ -172,8 +173,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
                         onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) =>
-                                    ServiceScreen(serviceId: s['id'] as int))),
+                                builder: (_) => ServiceScreen(
+                                    serviceId: s['id'] as int,
+                                    role: widget.role))),
                         child: Row(
                           children: [
                             Container(
@@ -220,14 +222,16 @@ class _AttendanceTabState extends State<AttendanceTab> {
                   ),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: kNavy,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('New service'),
-        onPressed: () => startNewService(context),
-      ),
+      )),
+      floatingActionButton: widget.role.canTakeAttendance
+          ? FloatingActionButton.extended(
+              backgroundColor: kNavy,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('New service'),
+              onPressed: () => startNewService(context, widget.role),
+            )
+          : null,
     );
   }
 }
@@ -236,7 +240,8 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
 class ServiceScreen extends StatefulWidget {
   final int serviceId;
-  const ServiceScreen({super.key, required this.serviceId});
+  final UserRole role;
+  const ServiceScreen({super.key, required this.serviceId, required this.role});
 
   @override
   State<ServiceScreen> createState() => _ServiceScreenState();
@@ -284,8 +289,9 @@ class _ServiceScreenState extends State<ServiceScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final d = parseDate(s['date'] as String);
+    final role = widget.role;
     return Scaffold(
-      body: ListView(
+      body: withBg(ListView(
         padding: EdgeInsets.zero,
         children: [
           GradientHeader(
@@ -300,10 +306,12 @@ class _ServiceScreenState extends State<ServiceScreen> {
                       onPressed: () => Navigator.pop(context),
                     ),
                     const Spacer(),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline, color: Colors.white),
-                      onPressed: _delete,
-                    ),
+                    if (role.canDeleteServices)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline,
+                            color: Colors.white),
+                        onPressed: _delete,
+                      ),
                   ],
                 ),
                 Text(s['name'] as String,
@@ -322,6 +330,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
               ],
             ),
           ),
+          if (role.canTakeAttendance)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Row(
@@ -384,6 +393,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
                       ],
                     ),
                   ),
+                  if (role.canTakeAttendance)
                   IconButton(
                     icon: const Icon(Icons.close, color: kMuted),
                     tooltip: 'Remove',
@@ -395,7 +405,7 @@ class _ServiceScreenState extends State<ServiceScreen> {
             ),
           const SizedBox(height: 24),
         ],
-      ),
+      )),
     );
   }
 }

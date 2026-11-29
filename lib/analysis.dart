@@ -131,6 +131,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   List<double> expense6 = [];
   List<Rec> incCats = [];
   List<Rec> expCats = [];
+  List<Rec> groupRows = [];
+  List<Rec> genderRows = [];
 
   @override
   void initState() {
@@ -192,6 +194,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final total = await Db.memberCount();
     final ic = await Db.categoryTotals(now, 'income');
     final ec = await Db.categoryTotals(now, 'expense');
+    final gr = await Db.memberGroups();
+    final ge = await Db.genderCounts();
 
     if (!mounted) return;
     setState(() {
@@ -208,6 +212,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       expense6 = [for (final m in months) exp[key(m)] ?? 0.0];
       incCats = ic;
       expCats = ec;
+      groupRows = gr;
+      genderRows = ge;
       loaded = true;
     });
   }
@@ -319,6 +325,52 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     );
   }
 
+  Widget _countBars(List<Rec> rows, String labelKey, Color color) {
+    if (rows.isEmpty) {
+      return const Text('No members yet.', style: TextStyle(color: kMuted));
+    }
+    var maxV = 1.0;
+    for (final r in rows) {
+      final v = ((r['c'] as num?) ?? 0).toDouble();
+      if (v > maxV) maxV = v;
+    }
+    return Column(
+      children: [
+        for (final r in rows.take(8))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                        child: Text((r[labelKey] as String?) ?? '',
+                            style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Text('${((r['c'] as num?) ?? 0).toInt()}',
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700, color: color)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: (((r['c'] as num?) ?? 0).toDouble() / maxV)
+                        .clamp(0.0, 1.0)
+                        .toDouble(),
+                    minHeight: 8,
+                    color: color,
+                    backgroundColor: color.withAlpha(30),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!loaded) {
@@ -338,7 +390,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Church analysis')),
-      body: ListView(
+      body: withBg(ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 32),
         children: [
           _card(
@@ -389,6 +441,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               ],
             ),
           ),
+          _card('Members by group', 'Choir, youth, men, women and more',
+              _countBars(groupRows, 'grp', kBlue)),
+          _card('Gender', 'Members by gender',
+              _countBars(genderRows, 'g', kAmber)),
           _card(
             'Income and expenses',
             'Last 6 months',
@@ -412,7 +468,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           _card('Where money went',
               'This month, by category', _cats(expCats, kRed)),
         ],
-      ),
+      )),
     );
   }
 }

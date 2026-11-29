@@ -10,24 +10,55 @@ typedef Rec = Map<String, Object?>;
 final ValueNotifier<int> dataVersion = ValueNotifier<int>(0);
 void _bump() => dataVersion.value++;
 
+/// Who is signed in right now (written into the audit log).
+String auditActor = 'system';
+
 class Db {
   static Database? _db;
 
   static Future<Database> open() async {
-    if (_db != null) return _db!;
-    final path = p.join(await getDatabasesPath(), 'church.db');
+    if (_db != null && _db!.isOpen) return _db!;
+    final path = await dbPath();
     _db = await openDatabase(
       path,
-      version: 2,
+      version: 3,
       onCreate: (db, v) async {
         await _createMembers(db);
         await _createV2(db);
+        await _createAudit(db);
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) await _createV2(db);
+        if (oldV < 3) {
+          await db.execute('ALTER TABLE members ADD COLUMN gender TEXT');
+          await db.execute('ALTER TABLE members ADD COLUMN dob TEXT');
+          await db.execute('ALTER TABLE members ADD COLUMN group_name TEXT');
+          await _createAudit(db);
+        }
       },
     );
     return _db!;
+  }
+
+  static Future<String> dbPath() async =>
+      p.join(await getDatabasesPath(), 'church.db');
+
+  static Future<void> close() async {
+    final current = _db;
+    _db = null;
+    if (current != null && current.isOpen) await current.close();
+  }
+
+  static Future<void> _createAudit(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS audit_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        actor TEXT NOT NULL,
+        category TEXT NOT NULL,
+        action TEXT NOT NULL,
+        detail TEXT,
+        created TEXT NOT NULL
+      )''');
   }
 
   static Future<void> _createMembers(Database db) async {
@@ -41,7 +72,10 @@ class Db {
         insurance TEXT,
         bio TEXT,
         photo TEXT,
-        created TEXT
+        created TEXT,
+        gender TEXT,
+        dob TEXT,
+        group_name TEXT
       )''');
   }
 
@@ -105,20 +139,25 @@ class Db {
   static Future<void> saveMember(Rec m) async {
     final db = await open();
     final data = Map<String, Object?>.from(m);
-    if (data['id'] == null) {
+    final isNew = data['id'] == null;
+    if (isNew) {
       data.remove('id');
       data['created'] = DateTime.now().toIso8601String();
       await db.insert('members', data);
     } else {
       await db.update('members', data, where: 'id=?', whereArgs: [data['id']]);
     }
+    await audit('members', isNew ? 'Added member' : 'Edited member',
+        (data['name'] ?? '').toString());
     _bump();
   }
 
   static Future<void> deleteMember(int id) async {
     final db = await open();
+    final old = await memberById(id);
     await db.delete('attendance', where: 'member_id=?', whereArgs: [id]);
     await db.delete('members', where: 'id=?', whereArgs: [id]);
+    await audit('members', 'Deleted member', (old?['name'] ?? '#$id').toString());
     _bump();
   }
 
@@ -152,14 +191,18 @@ class Db {
       'date': date,
       'created': DateTime.now().toIso8601String(),
     });
+    await audit('attendance', 'Started service', '$name ($date)');
     _bump();
     return id;
   }
 
   static Future<void> deleteService(int id) async {
     final db = await open();
+    final old = await serviceById(id);
     await db.delete('attendance', where: 'service_id=?', whereArgs: [id]);
     await db.delete('services', where: 'id=?', whereArgs: [id]);
+    await audit('attendance', 'Deleted service',
+        '${old?['name'] ?? '#$id'} (${old?['date'] ?? ''})');
     _bump();
   }
 
@@ -233,19 +276,35 @@ class Db {
   static Future<void> saveTransaction(Rec t) async {
     final db = await open();
     final data = Map<String, Object?>.from(t);
-    if (data['id'] == null) {
+    final isNew = data['id'] == null;
+    if (isNew) {
       data.remove('id');
       await db.insert('transactions', data);
     } else {
       await db
           .update('transactions', data, where: 'id=?', whereArgs: [data['id']]);
     }
+    await audit(
+        'finance',
+        isNew ? 'Recorded ${data['type']}' : 'Edited ${data['type']}',
+        '${data['category']} - ${((data['amount'] as num?) ?? 0).toStringAsFixed(2)} (${data['date']})');
     _bump();
   }
 
   static Future<void> deleteTransaction(int id) async {
     final db = await open();
+    final rows =
+        await db.query('transactions', where: 'id=?', whereArgs: [id]);
     await db.delete('transactions', where: 'id=?', whereArgs: [id]);
+    if (rows.isNotEmpty) {
+      final t = rows.first;
+      await audit(
+          'finance',
+          'Deleted ${t['type']}',
+          '${t['category']} - ${((t['amount'] as num?) ?? 0).toStringAsFixed(2)}');
+    } else {
+      await audit('finance', 'Deleted transaction', '#$id');
+    }
     _bump();
   }
 
@@ -275,5 +334,63 @@ class Db {
     return db.rawQuery(
         'SELECT category, SUM(amount) AS total FROM transactions WHERE type=? AND date >= ? AND date < ? GROUP BY category ORDER BY total DESC',
         args);
+  }
+
+  // ------------------------------------------------------------------ audit
+
+  static Future<void> audit(String category, String action,
+      [String detail = '']) async {
+    final db = await open();
+    await db.insert('audit_log', {
+      'actor': auditActor,
+      'category': category,
+      'action': action,
+      'detail': detail,
+      'created': DateTime.now().toIso8601String(),
+    });
+  }
+
+  static Future<List<Rec>> auditLogs({String category = 'all'}) async {
+    final db = await open();
+    if (category == 'all') {
+      return db.query('audit_log', orderBy: 'created DESC, id DESC', limit: 500);
+    }
+    return db.query('audit_log',
+        where: 'category=?',
+        whereArgs: [category],
+        orderBy: 'created DESC, id DESC',
+        limit: 500);
+  }
+
+  // --------------------------------------------------- birthdays and groups
+
+  /// Members whose birthday falls within [withinDays], soonest first.
+  static Future<List<Rec>> birthdays(int withinDays) async {
+    final db = await open();
+    final rows = await db.query('members',
+        where: "dob IS NOT NULL AND dob != ''");
+    final out = <Rec>[];
+    for (final r in rows) {
+      final days = daysUntilBirthday(r['dob'] as String?);
+      if (days != null && days <= withinDays) {
+        final m = Map<String, Object?>.from(r);
+        m['days'] = days;
+        out.add(m);
+      }
+    }
+    out.sort((a, b) => (a['days'] as int).compareTo(b['days'] as int));
+    return out;
+  }
+
+  static Future<List<Rec>> memberGroups() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT COALESCE(NULLIF(group_name, ''), 'General') AS grp, COUNT(*) AS c FROM members GROUP BY grp ORDER BY c DESC");
+  }
+
+  static Future<List<Rec>> genderCounts() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT COALESCE(NULLIF(gender, ''), 'Not set') AS g, COUNT(*) AS c FROM members GROUP BY g ORDER BY c DESC");
   }
 }

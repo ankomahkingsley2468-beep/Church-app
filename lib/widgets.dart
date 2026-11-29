@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'util.dart';
+
 const kNavy = Color(0xFF1E3A8A);
 const kNavyDark = Color(0xFF14275E);
 const kBlue = Color(0xFF3B5BDB);
@@ -268,44 +270,195 @@ class SectionTitle extends StatelessWidget {
   }
 }
 
-class AuthShell extends StatelessWidget {
-  final Widget child;
-  const AuthShell({super.key, required this.child});
+// ------------------------------------------------------------ Backgrounds
+
+/// Soft church-themed background: gentle gradient with faint crosses.
+class AppBackground extends StatelessWidget {
+  const AppBackground({super.key});
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE6EDFF), Color(0xFFF6F8FD), Color(0xFFFFF6E3)],
+        ),
+      ),
+      child: CustomPaint(
+        painter: _PatternPainter(dark: false),
+        size: Size.infinite,
+      ),
+    );
+  }
+}
+
+/// Puts the soft background behind a screen's content.
+Widget withBg(Widget child) {
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+      const Positioned.fill(child: AppBackground()),
+      child,
+    ],
+  );
+}
+
+class _PatternPainter extends CustomPainter {
+  final bool dark;
+  const _PatternPainter({required this.dark});
+
+  static const _spots = [
+    [0.12, 0.20, 46.0],
+    [0.86, 0.14, 34.0],
+    [0.70, 0.40, 62.0],
+    [0.18, 0.58, 38.0],
+    [0.90, 0.68, 44.0],
+    [0.46, 0.84, 54.0],
+    [0.10, 0.94, 32.0],
+    [0.80, 0.95, 36.0],
+  ];
+
+  void _cross(Canvas canvas, Offset c, double s, Paint paint) {
+    final w = s * 0.28;
+    final r = Radius.circular(w * 0.3);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(c.dx - w / 2, c.dy - s / 2, w, s), r),
+        paint);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(c.dx - s * 0.35, c.dy - s / 2 + s * 0.26, s * 0.7, w),
+            r),
+        paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final crossPaint = Paint()
+      ..color = dark ? Colors.white.withAlpha(20) : kNavy.withAlpha(16);
+    final ringPaint = Paint()
+      ..color = dark ? kGold.withAlpha(30) : kGold.withAlpha(34)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final s in _spots) {
+      _cross(canvas, Offset(size.width * s[0], size.height * s[1]), s[2],
+          crossPaint);
+    }
+    canvas.drawCircle(Offset(size.width * 0.92, size.height * 0.05),
+        size.width * 0.28, ringPaint);
+    canvas.drawCircle(Offset(size.width * 0.05, size.height * 0.78),
+        size.width * 0.22, ringPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// ------------------------------------------------------------- Auth screens
+
+class AuthShell extends StatelessWidget {
+  final Widget child;
+  final String? heading;
+  const AuthShell({super.key, required this.child, this.heading});
+
+  @override
+  Widget build(BuildContext context) {
+    final verse = verseOfDay();
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: kGradient),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 88,
-                    height: 88,
-                    decoration: const BoxDecoration(
-                        color: Colors.white, shape: BoxShape.circle),
-                    child: const Icon(Icons.church, size: 48, color: kNavy),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(
+            child: DecoratedBox(decoration: BoxDecoration(gradient: kGradient)),
+          ),
+          const Positioned.fill(
+            child: CustomPaint(painter: _PatternPainter(dark: true)),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(22),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 92,
+                        height: 92,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: kGold, width: 3),
+                        ),
+                        child: const Icon(Icons.church, size: 50, color: kNavy),
+                      ),
+                      const SizedBox(height: 16),
+                      if (heading != null)
+                        Text(heading!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: const [
+                            BoxShadow(
+                                color: Color(0x33000000),
+                                blurRadius: 24,
+                                offset: Offset(0, 10)),
+                          ],
+                        ),
+                        child: child,
+                      ),
+                      const SizedBox(height: 22),
+                      Text('\u201C${verse[0]}\u201D',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                              fontStyle: FontStyle.italic,
+                              height: 1.4)),
+                      const SizedBox(height: 4),
+                      Text('\u2014 ${verse[1]}',
+                          style: const TextStyle(
+                              color: kGold,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700)),
+                    ],
                   ),
-                  const SizedBox(height: 22),
-                  Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: child,
-                  ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
+        ],
       ),
+    );
+  }
+}
+
+class RoleBadge extends StatelessWidget {
+  final String label;
+  const RoleBadge(this.label, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withAlpha(40),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(label,
+          style: const TextStyle(
+              color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
 }
