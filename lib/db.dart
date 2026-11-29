@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -21,11 +23,12 @@ class Db {
     final path = await dbPath();
     _db = await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onCreate: (db, v) async {
         await _createMembers(db);
         await _createV2(db);
         await _createAudit(db);
+        await _createV4(db);
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) await _createV2(db);
@@ -35,6 +38,7 @@ class Db {
           await db.execute('ALTER TABLE members ADD COLUMN group_name TEXT');
           await _createAudit(db);
         }
+        if (oldV < 4) await _createV4(db);
       },
     );
     return _db!;
@@ -47,6 +51,47 @@ class Db {
     final current = _db;
     _db = null;
     if (current != null && current.isOpen) await current.close();
+  }
+
+  static Future<void> _createV4(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS announcements(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        body TEXT,
+        pinned INTEGER DEFAULT 0,
+        created TEXT NOT NULL
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sermons(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        speaker TEXT,
+        date TEXT,
+        summary TEXT,
+        notes TEXT,
+        video_url TEXT,
+        audio_url TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS events(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        date TEXT,
+        time TEXT,
+        location TEXT,
+        details TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS messages(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        to_type TEXT,
+        to_value TEXT,
+        title TEXT NOT NULL,
+        body TEXT,
+        created TEXT NOT NULL
+      )''');
+    await db.execute('ALTER TABLE members ADD COLUMN portal_pin TEXT');
   }
 
   static Future<void> _createAudit(Database db) async {
@@ -392,5 +437,85 @@ class Db {
     final db = await open();
     return db.rawQuery(
         "SELECT COALESCE(NULLIF(gender, ''), 'Not set') AS g, COUNT(*) AS c FROM members GROUP BY g ORDER BY c DESC");
+  }
+
+  // ---------------------------------------------------------- member portal
+
+  static const contentTables = {'announcements', 'sermons', 'events', 'messages'};
+  static const _contentOrder = {
+    'announcements': 'pinned DESC, created DESC, id DESC',
+    'sermons': 'date DESC, id DESC',
+    'events': 'date ASC, id ASC',
+    'messages': 'created DESC, id DESC',
+  };
+
+  static Future<List<Rec>> contentList(String table) async {
+    if (!contentTables.contains(table)) throw ArgumentError(table);
+    final db = await open();
+    return db.query(table, orderBy: _contentOrder[table]);
+  }
+
+  static Future<void> contentSave(String table, Rec r) async {
+    if (!contentTables.contains(table)) throw ArgumentError(table);
+    final db = await open();
+    final data = Map<String, Object?>.from(r);
+    final isNew = data['id'] == null;
+    if (isNew) {
+      data.remove('id');
+      if (table == 'announcements' || table == 'messages') {
+        data['created'] = DateTime.now().toIso8601String();
+      }
+      await db.insert(table, data);
+    } else {
+      await db.update(table, data, where: 'id=?', whereArgs: [data['id']]);
+    }
+    await audit('portal', isNew ? 'Added to $table' : 'Edited in $table',
+        (data['title'] ?? '').toString());
+    _bump();
+  }
+
+  static Future<void> contentDelete(String table, int id) async {
+    if (!contentTables.contains(table)) throw ArgumentError(table);
+    final db = await open();
+    await db.delete(table, where: 'id=?', whereArgs: [id]);
+    await audit('portal', 'Deleted from $table', '#$id');
+    _bump();
+  }
+
+  static String _newPin() => (1000 + Random.secure().nextInt(9000)).toString();
+
+  /// Gives every member a 4-digit portal PIN if they do not have one yet.
+  static Future<void> ensurePortalPins() async {
+    final db = await open();
+    final rows = await db.query('members', columns: ['id', 'portal_pin']);
+    for (final r in rows) {
+      final pin = r['portal_pin'] as String?;
+      if (pin == null || pin.isEmpty) {
+        await db.update('members', {'portal_pin': _newPin()},
+            where: 'id=?', whereArgs: [r['id']]);
+      }
+    }
+  }
+
+  static Future<String> resetPortalPin(int memberId) async {
+    final db = await open();
+    final pin = _newPin();
+    await db.update('members', {'portal_pin': pin},
+        where: 'id=?', whereArgs: [memberId]);
+    await audit('portal', 'Reset member PIN', '#$memberId');
+    _bump();
+    return pin;
+  }
+
+  static Future<List<Rec>> allAttendanceRows() async {
+    final db = await open();
+    return db.rawQuery(
+        'SELECT a.member_id AS member_id, s.name AS name, s.date AS date FROM attendance a JOIN services s ON s.id = a.service_id ORDER BY s.date DESC, a.id DESC');
+  }
+
+  static Future<List<Rec>> allGivingRows() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT member_id, category, amount, date FROM transactions WHERE type='income' AND member_id IS NOT NULL ORDER BY date DESC, id DESC");
   }
 }

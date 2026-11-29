@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'analysis.dart';
 import 'export.dart';
 import 'messages.dart';
+import 'portal.dart';
 import 'settings.dart';
 import 'util.dart';
 import 'widgets.dart';
@@ -96,6 +97,10 @@ class MoreTab extends StatelessWidget {
                     _item(context, Icons.ios_share, kGreen, 'Export reports',
                         'PDF, CSV (Excel) and Word files',
                         page: ExportScreen(church: church)),
+                  if (role.canManagePortal)
+                    _item(context, Icons.public, kGreen, 'Member portal',
+                        'Announcements, sermons, events and member sign-in',
+                        page: PortalHub(prefs: prefs, role: role)),
                   if (role.canMessage)
                     _item(context, Icons.sms, kAmber, 'Send messages',
                         'SMS and WhatsApp to members',

@@ -83,6 +83,7 @@ enum UserRole {
   bool get canViewAnalysis => this == UserRole.admin || this == UserRole.pastor;
   bool get canExport => this == UserRole.admin || this == UserRole.pastor;
   bool get canMessage => this != UserRole.viewer;
+  bool get canManagePortal => this == UserRole.admin || this == UserRole.pastor;
 
   String get description {
     switch (this) {

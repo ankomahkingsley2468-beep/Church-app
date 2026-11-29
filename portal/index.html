@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E3A8A">
+<title>Church Portal</title>
+<style>
+  :root {
+    --navy: #1E3A8A; --navy-d: #14275E; --blue: #3B5BDB; --gold: #F5B301;
+    --bg: #F4F6FB; --ink: #111827; --muted: #6B7280; --card: #ffffff;
+    --green: #16A34A; --red: #DC2626; --amber: #D97706;
+    --cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='%231E3A8A' fill-opacity='0.055'%3E%3Crect x='72' y='36' width='14' height='50' rx='4'/%3E%3Crect x='56' y='48' width='46' height='14' rx='4'/%3E%3Crect x='20' y='112' width='9' height='32' rx='3'/%3E%3Crect x='9' y='119' width='31' height='9' rx='3'/%3E%3C/g%3E%3C/svg%3E");
+    --cross-w: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cg fill='%23ffffff' fill-opacity='0.08'%3E%3Crect x='72' y='36' width='14' height='50' rx='4'/%3E%3Crect x='56' y='48' width='46' height='14' rx='4'/%3E%3Crect x='20' y='112' width='9' height='32' rx='3'/%3E%3Crect x='9' y='119' width='31' height='9' rx='3'/%3E%3C/g%3E%3C/svg%3E");
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); background: var(--bg); line-height: 1.45;
+  }
+  .hidden { display: none !important; }
+
+  /* ---------- login ---------- */
+  #login {
+    min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+    background: var(--cross-w), linear-gradient(135deg, var(--navy-d), var(--navy) 55%, var(--blue));
+    color: #fff;
+  }
+  .logo {
+    width: 92px; height: 92px; border-radius: 50%; background: #fff; border: 3px solid var(--gold);
+    display: flex; align-items: center; justify-content: center; margin-bottom: 14px;
+  }
+  .logo svg { width: 48px; height: 48px; }
+  #login h1 { margin: 0 0 4px; font-size: 26px; text-align: center; }
+  #login .sub { opacity: .85; margin-bottom: 18px; text-align: center; }
+  .login-card {
+    width: 100%; max-width: 400px; background: #fff; color: var(--ink); border-radius: 24px; padding: 22px;
+    box-shadow: 0 14px 40px rgba(0,0,0,.28);
+  }
+  .login-card h2 { margin: 0 0 2px; font-size: 18px; color: var(--navy); text-align: center; }
+  .login-card p.hint { margin: 0 0 14px; color: var(--muted); font-size: 13px; text-align: center; }
+  label.f { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 4px; }
+  input[type=tel], input[type=password], input[type=text], textarea {
+    width: 100%; font-size: 16px; padding: 13px 14px; border: 1.5px solid #D9DEEA; border-radius: 14px;
+    background: #fff; color: var(--ink); outline: none; font-family: inherit;
+  }
+  input:focus, textarea:focus { border-color: var(--navy); }
+  textarea { min-height: 110px; resize: vertical; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 12px 0 4px; font-size: 14px; color: var(--muted); }
+  .check input { width: 18px; height: 18px; }
+  .btn {
+    display: block; width: 100%; border: 0; border-radius: 14px; padding: 14px; font-size: 16px; font-weight: 700;
+    background: var(--navy); color: #fff; cursor: pointer; margin-top: 14px;
+  }
+  .btn:disabled { opacity: .6; }
+  .btn.alt { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); }
+  .btn.small { display: inline-block; width: auto; padding: 8px 14px; font-size: 14px; margin-top: 8px; }
+  .btn.green { background: var(--green); }
+  .err { color: var(--red); font-size: 14px; margin-top: 10px; text-align: center; min-height: 18px; }
+  .verse { max-width: 400px; text-align: center; margin-top: 22px; font-size: 13px; font-style: italic; opacity: .92; }
+  .verse b { display: block; font-style: normal; color: var(--gold); margin-top: 4px; font-size: 12px; }
+  .foot { margin-top: 16px; font-size: 12px; opacity: .7; text-align: center; max-width: 360px; }
+
+  /* ---------- app shell ---------- */
+  #app { min-height: 100vh; padding-bottom: calc(76px + env(safe-area-inset-bottom)); background: var(--cross), linear-gradient(160deg, #E6EDFF, #F6F8FD 45%, #FFF6E3); }
+  header.top {
+    background: linear-gradient(135deg, var(--navy-d), var(--navy) 55%, var(--blue)); color: #fff;
+    padding: calc(14px + env(safe-area-inset-top)) 18px 20px; border-radius: 0 0 26px 26px;
+  }
+  .top .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .top .hi { font-size: 13px; opacity: .85; }
+  .top .church { font-size: 22px; font-weight: 800; margin: 2px 0 0; }
+  .icon-btn { background: rgba(255,255,255,.18); border: 0; color: #fff; border-radius: 12px; padding: 8px 10px; font-size: 14px; cursor: pointer; }
+  main { padding: 6px 0 16px; }
+  .card {
+    background: var(--card); border-radius: 18px; margin: 10px 16px; padding: 16px;
+    box-shadow: 0 2px 12px rgba(17,24,39,.08);
+  }
+  .card h3 { margin: 0 0 6px; font-size: 16px; color: var(--navy); }
+  .sec { margin: 18px 20px 0; font-size: 15px; font-weight: 800; color: var(--navy); }
+  .muted { color: var(--muted); }
+  .small-t { font-size: 12px; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; background: #E0E7FF; color: var(--navy); }
+  .pill.gold { background: #FFF1CC; color: #92400E; }
+  .pill.green { background: #DCFCE7; color: #166534; }
+  .pill.red { background: #FEE2E2; color: #991B1B; }
+  .body-t { white-space: pre-wrap; word-wrap: break-word; }
+  a { color: var(--blue); }
+  .verse-card { background: linear-gradient(135deg, #1E3A8A, #3B5BDB); color: #fff; }
+  .verse-card h3 { color: var(--gold); }
+  .verse-card p { margin: 0; font-style: italic; }
+  .verse-card b { display: block; margin-top: 6px; font-style: normal; color: var(--gold); font-size: 12px; }
+  .bday { background: linear-gradient(135deg, #FFF1CC, #FFE08A); }
+  .bday h3 { color: #92400E; }
+  .empty { text-align: center; color: var(--muted); padding: 28px 24px; }
+  .empty .big { font-size: 38px; }
+
+  .list-item + .list-item { border-top: 1px solid #EEF0F6; margin-top: 12px; padding-top: 12px; }
+  .item-title { font-weight: 800; }
+  .item-meta { font-size: 12px; color: var(--muted); margin: 2px 0 6px; }
+  .seg { display: flex; gap: 8px; margin: 12px 16px 0; }
+  .seg button { flex: 1; border: 1.5px solid var(--navy); background: #fff; color: var(--navy); border-radius: 14px; padding: 10px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .seg button.on { background: var(--navy); color: #fff; }
+
+  .profile-top { text-align: center; }
+  .avatar { width: 104px; height: 104px; border-radius: 50%; border: 4px solid var(--gold); object-fit: cover; background: #E0E7FF; color: var(--navy); font-size: 40px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+  .profile-top h2 { margin: 10px 0 4px; }
+  .kv { display: flex; gap: 12px; padding: 9px 0; border-top: 1px solid #EEF0F6; }
+  .kv:first-child { border-top: 0; }
+  .kv .k { width: 110px; color: var(--muted); font-size: 13px; flex-shrink: 0; }
+  .kv .v { flex: 1; font-weight: 600; word-break: break-word; }
+  .qr { text-align: center; }
+  .qr img { width: 200px; height: 200px; background: #fff; border-radius: 12px; }
+  .stat-row { display: flex; gap: 10px; }
+  .stat { flex: 1; background: #F4F6FB; border-radius: 14px; padding: 12px; text-align: center; }
+  .stat b { display: block; font-size: 22px; color: var(--navy); }
+  .stat span { font-size: 12px; color: var(--muted); }
+
+  nav.tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff;
+    border-top: 1px solid #E5E8F0; padding-bottom: env(safe-area-inset-bottom); z-index: 10;
+  }
+  nav.tabs button {
+    flex: 1; border: 0; background: transparent; padding: 8px 2px 8px; color: var(--muted); font-size: 10.5px; font-weight: 700; cursor: pointer; position: relative;
+  }
+  nav.tabs button .ic { display: block; font-size: 20px; line-height: 1.2; }
+  nav.tabs button.on { color: var(--navy); }
+  nav.tabs button.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 4px 4px; background: var(--gold); }
+  .dot { position: absolute; top: 5px; right: 24%; width: 9px; height: 9px; border-radius: 50%; background: var(--red); border: 2px solid #fff; }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    background: #111827; color: #fff; padding: 10px 16px; border-radius: 22px; font-size: 14px; z-index: 30; max-width: 88%;
+    opacity: 0; transition: opacity .2s; pointer-events: none; text-align: center;
+  }
+  #toast.show { opacity: 1; }
+  .spin { text-align: center; padding: 40px; color: var(--muted); }
+
+  @media print {
+    nav.tabs, header.top .icon-btn, .noprint { display: none !important; }
+    #app { background: #fff; }
+    .card { box-shadow: none; border: 1px solid #ddd; }
+  }
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden"></div>
+<div id="app" class="hidden">
+  <header class="top">
+    <div class="row">
+      <div>
+        <div class="hi" id="hi"></div>
+        <div class="church" id="churchName"></div>
+      </div>
+      <div>
+        <button class="icon-btn" id="btnRefresh" title="Refresh">&#8635;</button>
+        <button class="icon-btn" id="btnLogout" title="Log out">Log out</button>
+      </div>
+    </div>
+  </header>
+  <main id="view"></main>
+  <nav class="tabs" id="tabs"></nav>
+</div>
+<div id="toast"></div>
+
+<script>
+let CHURCH_NAME = 'Our Church'; /*CHURCH*/
+
+const VERSES = [
+  ['I was glad when they said unto me, Let us go into the house of the LORD.', 'Psalm 122:1'],
+  ['Be strong and of a good courage; be not afraid, neither be thou dismayed: for the LORD thy God is with thee whithersoever thou goest.', 'Joshua 1:9'],
+  ['The LORD is my shepherd; I shall not want.', 'Psalm 23:1'],
+  ['Trust in the LORD with all thine heart; and lean not unto thine own understanding.', 'Proverbs 3:5'],
+  ['I can do all things through Christ which strengtheneth me.', 'Philippians 4:13'],
+  ['Enter into his gates with thanksgiving, and into his courts with praise: be thankful unto him, and bless his name.', 'Psalm 100:4'],
+  ['For I know the thoughts that I think toward you, saith the LORD, thoughts of peace, and not of evil, to give you an expected end.', 'Jeremiah 29:11']
+];
+function verseOfDay() {
+  const n = new Date();
+  return VERSES[(n.getFullYear() * 372 + (n.getMonth() + 1) * 31 + n.getDate()) % VERSES.length];
+}
+
+const TABS = [
+  { id: 'home', label: 'Home', ic: '\u{1F3E0}' },
+  { id: 'inbox', label: 'Inbox', ic: '\u{1F4EC}' },
+  { id: 'sermons', label: 'Sermons', ic: '\u{1F4D6}' },
+  { id: 'events', label: 'Events', ic: '\u{1F4C5}' },
+  { id: 'prayer', label: 'Prayer', ic: '\u{1F64F}' },
+  { id: 'me', label: 'Me', ic: '\u{1F464}' }
+];
+
+const S = { phone: '', pin: '', data: null, tab: 'home', seg: 'messages', open: {}, busy: false };
+
+// ------------------------------------------------------------ helpers
+const $ = id => document.getElementById(id);
+function esc(s) {
+  return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function body(s) {
+  // escape, then turn web links into clickable links
+  return esc(s).replace(/(https?:\/\/[^\s<]+)/g, u => '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>');
+}
+function safeUrl(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function parseDay(iso) { const p = String(iso || '').split('-'); return p.length >= 3 ? new Date(+p[0], +p[1] - 1, +p[2].slice(0, 2)) : null; }
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDate(iso) { const d = parseDay(iso); return d ? WD[d.getDay()] + ', ' + d.getDate() + ' ' + MO[d.getMonth()] + ' ' + d.getFullYear() : ''; }
+function fmtShort(iso) { const d = parseDay(iso); return d ? d.getDate() + ' ' + MO[d.getMonth()] + ' ' + d.getFullYear() : ''; }
+function money(n) { return 'GH\u20B5 ' + Number(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; }
+function store(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function load(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function isBirthday(dob) {
+  const d = parseDay(dob); if (!d) return false; const n = new Date();
+  return d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+function empty(icon, text) { return '<div class="card empty"><div class="big">' + icon + '</div>' + esc(text) + '</div>'; }
+
+// ---------------------------------------------------------------- api
+function api(action, extra) {
+  const payload = JSON.stringify(Object.assign({ action: action, phone: S.phone, pin: S.pin }, extra || {}));
+  return new Promise((resolve, reject) => {
+    if (window.google && google.script && google.script.run) {
+      google.script.run
+        .withSuccessHandler(r => { try { resolve(JSON.parse(r)); } catch (e) { reject(e); } })
+        .withFailureHandler(reject)
+        .portalApi(payload);
+    } else {
+      fetch('/api', { method: 'POST', body: payload }).then(r => r.json()).then(resolve, reject);
+    }
+  });
+}
+
+// -------------------------------------------------------------- unread
+function seenKey() { return 'cp_seen_' + S.phone; }
+function seenMap() { return load(seenKey()) || {}; }
+function latest(list, key) { return list.reduce((m, x) => (String(x[key]) > m ? String(x[key]) : m), ''); }
+function unread(tab) {
+  const d = S.data; if (!d) return false; const seen = seenMap();
+  if (tab === 'inbox') {
+    const a = latest(d.announcements, 'created'), m = latest(d.messages, 'created');
+    const newest = a > m ? a : m; return !!newest && newest > (seen.inbox || '');
+  }
+  if (tab === 'sermons') { const n = latest(d.sermons, 'date'); return !!n && n > (seen.sermons || ''); }
+  return false;
+}
+function markSeen(tab) {
+  const d = S.data; if (!d) return; const seen = seenMap();
+  if (tab === 'inbox') { const a = latest(d.announcements, 'created'), m = latest(d.messages, 'created'); seen.inbox = a > m ? a : m; }
+  if (tab === 'sermons') seen.sermons = latest(d.sermons, 'date');
+  store(seenKey(), seen);
+}
+
+// -------------------------------------------------------------- login
+function showLogin(msg) {
+  $('app').classList.add('hidden');
+  const v = verseOfDay();
+  const el = $('login'); el.classList.remove('hidden');
+  const saved = load('cp_login') || {};
+  el.innerHTML =
+    '<div class="logo"><svg viewBox="0 0 48 48"><rect x="20" y="4" width="8" height="38" rx="3" fill="#1E3A8A"/><rect x="9" y="14" width="30" height="8" rx="3" fill="#1E3A8A"/><circle cx="24" cy="18" r="3.4" fill="#F5B301"/></svg></div>' +
+    '<h1>' + esc(CHURCH_NAME) + '</h1><div class="sub">Member portal &middot; ' + greeting() + '</div>' +
+    '<div class="login-card"><h2>Welcome home</h2><p class="hint">Sign in with your phone number and the PIN your church gave you.</p>' +
+    '<label class="f" for="lp">Phone number</label><input id="lp" type="tel" inputmode="tel" autocomplete="tel" placeholder="024 123 4567" value="' + esc(saved.phone || '') + '">' +
+    '<label class="f" for="lpin">PIN</label><input id="lpin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Your PIN">' +
+    '<label class="check"><input id="lrem" type="checkbox" checked> Keep me signed in on this phone</label>' +
+    '<div class="err" id="lerr">' + esc(msg || '') + '</div>' +
+    '<button class="btn" id="lgo">Sign in</button></div>' +
+    '<div class="verse">&ldquo;' + esc(v[0]) + '&rdquo;<b>&mdash; ' + esc(v[1]) + '</b></div>' +
+    '<div class="foot">Forgot your PIN? Please ask your church office to send you a new one.</div>';
+  $('lgo').onclick = doLogin;
+  $('lpin').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+}
+
+async function doLogin() {
+  if (S.busy) return;
+  const phone = $('lp').value.trim(), pin = $('lpin').value.trim(), rem = $('lrem').checked;
+  if (!phone || !pin) { $('lerr').textContent = 'Enter your phone number and PIN.'; return; }
+  S.phone = phone; S.pin = pin; S.busy = true;
+  $('lgo').disabled = true; $('lgo').textContent = 'Signing in...'; $('lerr').textContent = '';
+  try {
+    const r = await api('login');
+    if (!r.ok) { S.busy = false; showLogin(r.error || 'Could not sign in.'); return; }
+    S.data = r.data; S.busy = false;
+    store('cp_login', rem ? { phone: phone, pin: pin } : { phone: phone });
+    enterApp();
+  } catch (e) {
+    S.busy = false; showLogin('Could not reach the church server. Please check your internet and try again.');
+  }
+}
+
+async function refresh(quiet) {
+  try {
+    const r = await api('login');
+    if (r.ok) { S.data = r.data; render(); if (!quiet) toast('Up to date'); }
+    else if (!quiet) toast(r.error || 'Could not refresh');
+  } catch (e) { if (!quiet) toast('No internet connection'); }
+}
+
+function logout() {
+  store('cp_login', { phone: S.phone }); S.pin = ''; S.data = null; S.tab = 'home'; showLogin();
+}
+
+// ---------------------------------------------------------------- app
+function enterApp() {
+  $('login').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('churchName').textContent = S.data.church || CHURCH_NAME;
+  $('hi').textContent = greeting() + ', ' + String(S.data.member.name || '').split(' ')[0];
+  document.title = S.data.church || CHURCH_NAME;
+  S.tab = 'home'; render(); window.scrollTo(0, 0);
+}
+
+function renderTabs() {
+  $('tabs').innerHTML = TABS.map(t =>
+    '<button data-tab="' + t.id + '" class="' + (S.tab === t.id ? 'on' : '') + '"><span class="ic">' + t.ic + '</span>' + t.label +
+    (unread(t.id) && S.tab !== t.id ? '<i class="dot"></i>' : '') + '</button>').join('');
+}
+
+function render() {
+  if (!S.data) return;
+  const v = $('view');
+  const fn = { home: vHome, inbox: vInbox, sermons: vSermons, events: vEvents, prayer: vPrayer, me: vMe }[S.tab];
+  v.innerHTML = fn();
+  markSeen(S.tab);
+  renderTabs();
+}
+
+function annHtml(a) {
+  return '<div class="list-item"><div class="item-title">' + (a.pinned ? '\u{1F4CC} ' : '') + esc(a.title) + '</div>' +
+    '<div class="item-meta">' + esc(fmtShort(a.created)) + '</div><div class="body-t">' + body(a.body) + '</div></div>';
+}
+function msgHtml(m) {
+  return '<div class="list-item"><div class="item-title">' + esc(m.title) + (m.personal ? ' <span class="pill gold">Personal</span>' : '') + '</div>' +
+    '<div class="item-meta">From your pastor &middot; ' + esc(fmtShort(m.created)) + '</div><div class="body-t">' + body(m.body) + '</div></div>';
+}
+function eventHtml(e, past) {
+  const going = e.going;
+  return '<div class="card"><div class="item-title">' + esc(e.title) + '</div>' +
+    '<div class="item-meta">' + esc(fmtDate(e.date)) + (e.time ? ' &middot; ' + esc(e.time) : '') + (e.location ? ' &middot; ' + esc(e.location) : '') + '</div>' +
+    (e.details ? '<div class="body-t">' + body(e.details) + '</div>' : '') +
+    (past ? '' :
+      '<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<button class="btn small ' + (going ? 'green' : '') + '" data-act="rsvp" data-id="' + esc(e.id) + '" data-going="' + (going ? '0' : '1') + '">' + (going ? '\u2713 I\u2019m going' : 'I will attend') + '</button>' +
+      '<span class="muted small-t">' + e.count + ' going</span></div>') + '</div>';
+}
+
+function vHome() {
+  const d = S.data, m = d.member, v = verseOfDay();
+  let h = '';
+  if (isBirthday(m.dob)) {
+    h += '<div class="card bday"><h3>\u{1F382} Happy birthday, ' + esc(m.name.split(' ')[0]) + '!</h3>May God bless you with a wonderful new year of life.</div>';
+  }
+  h += '<div class="card verse-card"><h3>Verse of the day</h3><p>&ldquo;' + esc(v[0]) + '&rdquo;</p><b>&mdash; ' + esc(v[1]) + '</b></div>';
+  const next = d.upcoming[0];
+  if (next) { h += '<div class="sec">Next event</div>' + eventHtml(next, false); }
+  if (d.announcements.length) {
+    h += '<div class="sec">Announcements</div><div class="card">' + d.announcements.slice(0, 3).map(annHtml).join('') +
+      (d.announcements.length > 3 ? '<button class="btn alt small" data-tab="inbox" data-seg="announcements">See all</button>' : '') + '</div>';
+  }
+  if (d.messages.length) {
+    h += '<div class="sec">From your pastor</div><div class="card">' + d.messages.slice(0, 2).map(msgHtml).join('') +
+      '<button class="btn alt small" data-tab="inbox" data-seg="messages">Open inbox</button></div>';
+  }
+  if (d.sermons.length) {
+    const s = d.sermons[0];
+    h += '<div class="sec">Latest sermon</div><div class="card"><div class="item-title">' + esc(s.title) + '</div><div class="item-meta">' +
+      esc(s.speaker) + ' &middot; ' + esc(fmtShort(s.date)) + '</div><div>' + esc(s.summary) + '</div>' +
+      '<button class="btn alt small" data-tab="sermons">Open sermons</button></div>';
+  }
+  if (!d.announcements.length && !d.messages.length && !next && !d.sermons.length) {
+    h += empty('\u{1F54A}\uFE0F', 'Nothing new yet. Announcements, messages and events from your church will appear here.');
+  }
+  return h;
+}
+
+function vInbox() {
+  const d = S.data;
+  let h = '<div class="seg"><button data-seg="messages" class="' + (S.seg === 'messages' ? 'on' : '') + '">Messages (' + d.messages.length + ')</button>' +
+    '<button data-seg="announcements" class="' + (S.seg === 'announcements' ? 'on' : '') + '">Announcements (' + d.announcements.length + ')</button></div>';
+  const list = S.seg === 'messages' ? d.messages : d.announcements;
+  if (!list.length) return h + empty('\u{1F4EC}', S.seg === 'messages' ? 'No messages from your pastor yet.' : 'No announcements yet.');
+  return h + '<div class="card">' + list.map(S.seg === 'messages' ? msgHtml : annHtml).join('') + '</div>';
+}
+
+function vSermons() {
+  const d = S.data;
+  if (!d.sermons.length) return empty('\u{1F4D6}', 'No sermons have been shared yet.');
+  return d.sermons.map(s => {
+    const open = !!S.open['s' + s.id], vu = safeUrl(s.video_url), au = safeUrl(s.audio_url);
+    return '<div class="card"><div class="item-title">' + esc(s.title) + '</div><div class="item-meta">' + esc(s.speaker) + ' &middot; ' + esc(fmtDate(s.date)) + '</div>' +
+      (s.summary ? '<div class="body-t">' + body(s.summary) + '</div>' : '') +
+      '<div style="margin-top:8px">' +
+      (vu ? '<a class="btn small green" style="text-decoration:none" href="' + esc(vu) + '" target="_blank" rel="noopener">\u25B6 Watch</a> ' : '') +
+      (au ? '<a class="btn small alt" style="text-decoration:none" href="' + esc(au) + '" target="_blank" rel="noopener">\u{1F3A7} Listen</a> ' : '') +
+      (s.notes ? '<button class="btn small alt" data-act="toggle" data-id="s' + esc(s.id) + '">' + (open ? 'Hide notes' : 'Sermon notes') + '</button>' : '') + '</div>' +
+      (open && s.notes ? '<div class="body-t" style="margin-top:10px;padding:12px;background:#F4F6FB;border-radius:12px">' + body(s.notes) + '</div>' : '') + '</div>';
+  }).join('');
+}
+
+function vEvents() {
+  const d = S.data;
+  let h = '';
+  if (!d.upcoming.length) h += empty('\u{1F4C5}', 'No upcoming events right now.');
+  h += d.upcoming.map(e => eventHtml(e, false)).join('');
+  if (d.past.length) h += '<div class="sec">Recent events</div>' + d.past.map(e => eventHtml(e, true)).join('');
+  return h;
+}
+
+function statusPill(p) {
+  const s = p.status || 'new';
+  const cls = s === 'answered' ? 'green' : s === 'praying' ? 'gold' : '';
+  const label = s === 'answered' ? 'Answered' : s === 'praying' ? 'We are praying' : 'Received';
+  return '<span class="pill ' + cls + '">' + label + '</span>';
+}
+
+function vPrayer() {
+  const d = S.data;
+  let h = '<div class="card"><h3>Share a prayer request</h3><div class="muted small-t" style="margin-bottom:8px">Your pastors will pray with you. Only they can see it unless you choose to share it.</div>' +
+    '<textarea id="ptext" placeholder="How can we pray for you?"></textarea>' +
+    '<label class="check"><input id="pshare" type="checkbox"> Also share on the church prayer wall (first name only, after pastor approval)</label>' +
+    '<button class="btn" data-act="prayer">Send prayer request</button></div>';
+  if (d.my_prayers.length) {
+    h += '<div class="sec">My requests</div><div class="card">' + d.my_prayers.map(p =>
+      '<div class="list-item"><div class="item-meta">' + esc(fmtShort(p.created)) + ' &middot; ' + statusPill(p) + (p.share ? (p.approved ? ' <span class="pill green">On the wall</span>' : ' <span class="pill">Waiting for approval</span>') : '') + '</div>' +
+      '<div class="body-t">' + body(p.text) + '</div>' +
+      (p.reply ? '<div style="margin-top:8px;padding:10px;border-radius:12px;background:#EEF2FF"><b>From your pastor:</b><br>' + body(p.reply) + '</div>' : '') + '</div>').join('') + '</div>';
+  }
+  h += '<div class="sec">Prayer wall</div>';
+  h += d.wall.length ? '<div class="card">' + d.wall.map(p =>
+    '<div class="list-item"><div class="item-meta">' + esc(p.name) + ' &middot; ' + esc(fmtShort(p.created)) + '</div><div class="body-t">' + body(p.text) + '</div></div>').join('') + '</div>'
+    : empty('\u{1F64F}', 'No shared prayer requests yet. Pray for one another.');
+  return h;
+}
+
+function kv(k, v) { return v ? '<div class="kv"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div></div>' : ''; }
+
+function vMe() {
+  const d = S.data, m = d.member;
+  const initial = (m.name || '?').trim().charAt(0).toUpperCase();
+  const photo = /^data:image\//.test(m.photo || '') ? '<img class="avatar" alt="" src="' + esc(m.photo) + '">' : '<div class="avatar">' + esc(initial) + '</div>';
+  let h = '<div class="card profile-top">' + photo + '<h2>' + esc(m.name) + '</h2>' +
+    (m.grp ? '<span class="pill">' + esc(m.grp) + '</span>' : '') + '</div>';
+  h += '<div class="card"><h3>My details</h3>' + kv('Phone', m.phone ? '+' + m.phone : '') + kv('Location', m.location) + kv('Gender', m.gender) +
+    kv('Date of birth', m.dob ? fmtShort(m.dob) : '') + kv('Member since', m.joined ? fmtShort(m.joined) : '') + kv('Member number', String(m.id)) +
+    (m.bio ? '<div class="kv"><div class="k">About me</div><div class="v body-t">' + body(m.bio) + '</div></div>' : '') + '</div>';
+  h += '<div class="card qr"><h3>My check-in code</h3><img alt="Member QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=' + encodeURIComponent('CHURCH-MEMBER:' + m.id) + '">' +
+    '<div class="muted small-t">Show this code at the door to be marked present.<br>Member No. ' + esc(m.id) + '</div></div>';
+  h += '<div class="card"><h3>My attendance</h3><div class="stat-row"><div class="stat"><b>' + (m.attended || 0) + '</b><span>services attended</span></div></div>' +
+    (m.attendance.length ? '<div style="margin-top:10px">' + m.attendance.slice(0, 10).map(a =>
+      '<div class="kv"><div class="k">' + esc(fmtShort(a.d)) + '</div><div class="v">' + esc(a.s) + '</div></div>').join('') + '</div>' : '<div class="muted" style="margin-top:8px">No attendance recorded yet.</div>') + '</div>';
+  h += '<div class="card"><h3>My giving</h3><div class="stat-row"><div class="stat"><b>' + esc(money(m.giving_total)) + '</b><span>given this year</span></div></div>' +
+    (m.giving.length ? '<div style="margin-top:10px">' + m.giving.slice(0, 15).map(g =>
+      '<div class="kv"><div class="k">' + esc(fmtShort(g.d)) + '</div><div class="v">' + esc(g.c) + ' &mdash; ' + esc(money(g.a)) + '</div></div>').join('') + '</div>' : '<div class="muted" style="margin-top:8px">No giving recorded for you yet.</div>') +
+    (d.giving_info ? '<div style="margin-top:12px;padding:12px;border-radius:12px;background:#F4F6FB"><b>How to give</b><div class="body-t">' + body(d.giving_info) + '</div></div>' : '') +
+    '<button class="btn alt small noprint" data-act="print">Print my statement</button></div>';
+  h += '<div class="card noprint"><button class="btn alt" data-act="logout">Log out</button></div>';
+  return h;
+}
+
+// -------------------------------------------------------------- events
+document.addEventListener('click', async ev => {
+  const el = ev.target.closest('[data-tab],[data-seg],[data-act]');
+  if (!el) return;
+  if (el.dataset.seg && !el.dataset.tab && !el.dataset.act) { S.seg = el.dataset.seg; render(); return; }
+  if (el.dataset.tab) {
+    if (el.dataset.seg) S.seg = el.dataset.seg;
+    S.tab = el.dataset.tab; render(); window.scrollTo(0, 0); return;
+  }
+  const act = el.dataset.act;
+  if (act === 'toggle') { S.open[el.dataset.id] = !S.open[el.dataset.id]; render(); }
+  else if (act === 'print') { window.print(); }
+  else if (act === 'logout') { logout(); }
+  else if (act === 'rsvp') {
+    el.disabled = true;
+    try {
+      const r = await api('rsvp', { event_id: el.dataset.id, going: el.dataset.going === '1' });
+      if (r.ok) { S.data = r.data; render(); toast(el.dataset.going === '1' ? 'See you there!' : 'RSVP removed'); }
+      else { el.disabled = false; toast(r.error || 'Could not save'); }
+    } catch (e) { el.disabled = false; toast('No internet connection'); }
+  } else if (act === 'prayer') {
+    const text = $('ptext').value.trim();
+    if (!text) { toast('Please write your request first'); return; }
+    el.disabled = true;
+    try {
+      const r = await api('prayer', { text: text, share: $('pshare').checked });
+      if (r.ok) { S.data = r.data; render(); toast('Sent. Your pastors will pray with you.'); }
+      else { el.disabled = false; toast(r.error || 'Could not send'); }
+    } catch (e) { el.disabled = false; toast('No internet connection'); }
+  }
+});
+$('btnRefresh').onclick = () => refresh(false);
+$('btnLogout').onclick = logout;
+
+// -------------------------------------------------------------- start
+(async function start() {
+  const saved = load('cp_login');
+  if (saved && saved.phone && saved.pin) {
+    S.phone = saved.phone; S.pin = saved.pin;
+    $('login').classList.remove('hidden');
+    $('login').innerHTML = '<div class="logo"><svg viewBox="0 0 48 48"><rect x="20" y="4" width="8" height="38" rx="3" fill="#1E3A8A"/><rect x="9" y="14" width="30" height="8" rx="3" fill="#1E3A8A"/></svg></div><h1>' + esc(CHURCH_NAME) + '</h1><div class="sub">Welcome back...</div>';
+    try {
+      const r = await api('login');
+      if (r.ok) { S.data = r.data; enterApp(); return; }
+      showLogin(r.error || '');
+    } catch (e) { showLogin('Could not reach the church server. Please check your internet and try again.'); }
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>
