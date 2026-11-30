@@ -66,6 +66,7 @@ String moneyPlain(num v) => money(v).replaceFirst('GH₵', 'GHS');
 enum UserRole {
   admin('admin', 'Admin'),
   pastor('pastor', 'Pastor / Finance'),
+  secretary('secretary', 'Financial Secretary'),
   usher('usher', 'Usher'),
   viewer('viewer', 'Member / Viewer');
 
@@ -79,7 +80,11 @@ enum UserRole {
   bool get canSeeIds => this == UserRole.admin || this == UserRole.pastor;
   bool get canTakeAttendance => this != UserRole.viewer;
   bool get canDeleteServices => this == UserRole.admin || this == UserRole.pastor;
-  bool get canViewAccounts => this == UserRole.admin || this == UserRole.pastor;
+  bool get canViewAccounts =>
+      this == UserRole.admin || this == UserRole.pastor || this == UserRole.secretary;
+  bool get canApproveFinance => this == UserRole.admin || this == UserRole.pastor;
+  bool get canDeleteFinance => this == UserRole.admin || this == UserRole.pastor;
+  bool get canSeeAllBranches => this == UserRole.admin || this == UserRole.pastor;
   bool get canViewAnalysis => this == UserRole.admin || this == UserRole.pastor;
   bool get canExport => this == UserRole.admin || this == UserRole.pastor;
   bool get canMessage => this != UserRole.viewer;
@@ -91,6 +96,8 @@ enum UserRole {
         return 'Full access: members, attendance, accounts, settings, PINs, backups and audit log.';
       case UserRole.pastor:
         return 'Members with ID details, attendance, accounts, analysis, exports and messages.';
+      case UserRole.secretary:
+        return 'Records tithes, offerings and expenses. Entries wait for the pastor to approve. No member ID numbers.';
       case UserRole.usher:
         return 'Register members, take attendance and send messages. No accounts or ID numbers.';
       case UserRole.viewer:
@@ -215,3 +222,13 @@ List<String> verseOfDay() {
   final n = DateTime.now();
   return _verses[(n.year * 372 + n.month * 31 + n.day) % _verses.length];
 }
+
+const List<String> kDefaultDepartments = [
+  'General', 'Choir', 'Youth', 'Men', 'Women', 'Children', 'Ushers', 'Elders',
+];
+
+const List<String> kLeadershipTitles = [
+  'Pastor', 'Assistant Pastor', 'Elder', 'Deacon', 'Deaconess', 'Evangelist',
+  'Financial Secretary', 'Treasurer', 'Secretary', 'Choir Master',
+  'Youth Leader', 'Women Leader', 'Men Leader', 'Head Usher',
+];

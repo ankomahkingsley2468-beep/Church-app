@@ -105,17 +105,19 @@ Future<Report> accountsReport(String church, DateTime month) async {
       _s(t['member_name']),
       _s(t['note']),
       '${isIncome ? '+' : '-'}${moneyPlain(amount)}',
+      _s(t['status']).isEmpty ? 'approved' : _s(t['status']),
     ]);
   }
   return Report(
     title: 'Accounts ${monthLabel(month)}',
     subtitle: '$church - ${monthLabel(month)}',
-    headers: ['Date', 'Type', 'Category', 'Member', 'Note', 'Amount'],
+    headers: ['Date', 'Type', 'Category', 'Member', 'Note', 'Amount', 'Status'],
     rows: rows,
     notes: [
       'Total income: ${moneyPlain(income)}',
       'Total expenses: ${moneyPlain(expense)}',
       'Balance: ${moneyPlain(income - expense)}',
+      'Totals count approved entries only.',
     ],
   );
 }
@@ -239,4 +241,39 @@ Future<void> shareReport(Report r, String format) async {
     mime = 'application/msword';
   }
   await Share.shareXFiles([XFile(path, mimeType: mime)], subject: r.title);
+}
+
+Future<Report> branchReport(String church, DateTime month) async {
+  final list = await Db.branchSummary(month);
+  final rows = <List<String>>[];
+  var members = 0;
+  var income = 0.0;
+  var expense = 0.0;
+  for (final r in list) {
+    final inc = ((r['income'] as num?) ?? 0).toDouble();
+    final exp = ((r['expense'] as num?) ?? 0).toDouble();
+    members += ((r['members'] as num?) ?? 0).toInt();
+    income += inc;
+    expense += exp;
+    rows.add([
+      _s(r['name']),
+      '${r['members']}',
+      '${r['services']}',
+      ((r['avg'] as num?) ?? 0).toStringAsFixed(0),
+      moneyPlain(inc),
+      moneyPlain(exp),
+      moneyPlain(inc - exp),
+    ]);
+  }
+  return Report(
+    title: 'Branch summary ${monthLabel(month)}',
+    subtitle: '$church - consolidated report',
+    headers: ['Branch', 'Members', 'Services', 'Avg attendance', 'Income', 'Expenses', 'Balance'],
+    rows: rows,
+    notes: [
+      'All branches: $members members',
+      'Income ${moneyPlain(income)}, expenses ${moneyPlain(expense)}, balance ${moneyPlain(income - expense)}',
+      'Money figures are approved entries for the month.',
+    ],
+  );
 }

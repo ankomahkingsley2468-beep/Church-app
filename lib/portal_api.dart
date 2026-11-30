@@ -109,6 +109,20 @@ Future<Map<String, dynamic>> portalSync(
   SharedPreferences prefs, {
   void Function(String status)? onStatus,
 }) async {
+  // Members see everything from their own church, whichever branch is being viewed.
+  final saved = Db.branchFilter;
+  Db.branchFilter = null;
+  try {
+    return await _portalSyncInner(prefs, onStatus: onStatus);
+  } finally {
+    Db.branchFilter = saved;
+  }
+}
+
+Future<Map<String, dynamic>> _portalSyncInner(
+  SharedPreferences prefs, {
+  void Function(String status)? onStatus,
+}) async {
   onStatus?.call('Preparing data...');
   await Db.ensurePortalPins();
   final members = await Db.members();

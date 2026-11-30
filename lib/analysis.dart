@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'db.dart';
+import 'organization.dart';
 import 'util.dart';
 import 'widgets.dart';
 
@@ -133,6 +134,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   List<Rec> expCats = [];
   List<Rec> groupRows = [];
   List<Rec> genderRows = [];
+  List<Rec> branchRows = [];
 
   @override
   void initState() {
@@ -196,6 +198,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final ec = await Db.categoryTotals(now, 'expense');
     final gr = await Db.memberGroups();
     final ge = await Db.genderCounts();
+    final br = await Db.branchSummary(now);
 
     if (!mounted) return;
     setState(() {
@@ -214,6 +217,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       expCats = ec;
       groupRows = gr;
       genderRows = ge;
+      branchRows = br;
       loaded = true;
     });
   }
@@ -441,6 +445,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               ],
             ),
           ),
+          if (branchRows.length > 1)
+            _card('Branches', 'This month, side by side',
+                branchSummaryBody(branchRows)),
           _card('Members by group', 'Choir, youth, men, women and more',
               _countBars(groupRows, 'grp', kBlue)),
           _card('Gender', 'Members by gender',

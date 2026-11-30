@@ -5,8 +5,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'db.dart';
+import 'documents.dart';
 import 'util.dart';
 import 'widgets.dart';
 
@@ -302,6 +304,10 @@ class _MemberFormState extends State<MemberForm> {
   String gender = '';
   String? dob;
   String group = 'General';
+  String leadership = '';
+  int branchId = 1;
+  List<String> deptNames = List<String>.from(kGroups);
+  List<Rec> branchList = [];
 
   @override
   void initState() {
@@ -319,6 +325,22 @@ class _MemberFormState extends State<MemberForm> {
     final d = v('dob');
     dob = d.isEmpty ? null : d;
     if (m != null) group = _group(m);
+    leadership = v('leadership_role');
+    branchId = (m?['branch_id'] as int?) ?? Db.currentBranch;
+    _loadExtras();
+  }
+
+  Future<void> _loadExtras() async {
+    final d = await Db.departments();
+    final b = await Db.branches();
+    if (!mounted) return;
+    setState(() {
+      final names = [for (final r in d) (r['name'] as String?) ?? '']
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (names.isNotEmpty) deptNames = names;
+      branchList = b;
+    });
   }
 
   Future<void> _pick(ImageSource src) async {
@@ -381,6 +403,8 @@ class _MemberFormState extends State<MemberForm> {
       'gender': gender,
       'dob': dob ?? '',
       'group_name': group,
+      'leadership_role': leadership,
+      'branch_id': branchId,
     };
     if (widget.role.canSeeIds) {
       data['ghana_card'] = card.text.trim();
@@ -412,7 +436,7 @@ class _MemberFormState extends State<MemberForm> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = kGroups.contains(group) ? kGroups : [...kGroups, group];
+    final groups = deptNames.contains(group) ? deptNames : [...deptNames, group];
     return Scaffold(
       appBar: AppBar(
           title: Text(widget.member == null ? 'Add member' : 'Edit member')),
@@ -507,6 +531,45 @@ class _MemberFormState extends State<MemberForm> {
                     ),
                 ],
               ),
+              const SizedBox(height: 14),
+              const Text('Leadership role (if any)',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                children: [
+                  ChoiceChip(
+                    label: const Text('None'),
+                    selected: leadership.isEmpty,
+                    onSelected: (_) => setState(() => leadership = ''),
+                  ),
+                  for (final t in kLeadershipTitles)
+                    ChoiceChip(
+                      label: Text(t),
+                      selected: leadership == t,
+                      onSelected: (_) => setState(() => leadership = t),
+                    ),
+                ],
+              ),
+              if (branchList.length > 1 && widget.role.canSeeAllBranches) ...[
+                const SizedBox(height: 14),
+                const Text('Branch',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final b in branchList)
+                      ChoiceChip(
+                        label: Text((b['name'] as String?) ?? ''),
+                        selected: branchId == b['id'],
+                        onSelected: (_) =>
+                            setState(() => branchId = b['id'] as int),
+                      ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               _field(bio, 'Bio', Icons.notes, lines: 4),
               FilledButton(
@@ -670,6 +733,8 @@ class _MemberDetailState extends State<MemberDetail> {
                   _row(Icons.phone_outlined, 'Phone', mem['phone']),
                   _row(Icons.place_outlined, 'Location', mem['location']),
                   _row(Icons.person_outline, 'Gender', mem['gender']),
+                  _row(Icons.workspace_premium, 'Leadership role',
+                      mem['leadership_role']),
                   _row(Icons.cake_outlined, 'Date of birth', dobText),
                   if (role.canSeeIds) ...[
                     _row(Icons.badge_outlined, 'Ghana Card', mem['ghana_card']),
@@ -695,6 +760,25 @@ class _MemberDetailState extends State<MemberDetail> {
                 ],
               ),
             ),
+            if (role.canEditMembers)
+              AppCard(
+                child: FilledButton.icon(
+                  style: bigButton,
+                  onPressed: () async {
+                    final prefs = await SharedPreferences.getInstance();
+                    try {
+                      await shareIdCard(prefs.getString('church') ?? 'Church', mem);
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Could not create the ID card: $e')));
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.badge),
+                  label: const Text('Church ID card (PDF)'),
+                ),
+              ),
             const SizedBox(height: 24),
           ],
         ),

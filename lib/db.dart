@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'util.dart';
@@ -18,17 +19,42 @@ String auditActor = 'system';
 class Db {
   static Database? _db;
 
+  /// null = all branches (consolidated view).
+  static int? branchFilter;
+
+  /// Branch that new records are saved under.
+  static int currentBranch = 1;
+
+  static String _bsql(String col, {bool hasWhere = true}) {
+    final f = branchFilter;
+    if (f == null) return '';
+    return '${hasWhere ? ' AND' : ' WHERE'} COALESCE($col, 1) = $f';
+  }
+
+  static void applyBranchPrefs(SharedPreferences prefs, UserRole role) {
+    final home = prefs.getInt('branch_home') ?? 1;
+    currentBranch = home;
+    if (role.canSeeAllBranches) {
+      final v = prefs.getInt('branch_view') ?? 0;
+      branchFilter = v == 0 ? null : v;
+      if (branchFilter != null) currentBranch = branchFilter!;
+    } else {
+      branchFilter = home;
+    }
+  }
+
   static Future<Database> open() async {
     if (_db != null && _db!.isOpen) return _db!;
     final path = await dbPath();
     _db = await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: (db, v) async {
         await _createMembers(db);
         await _createV2(db);
         await _createAudit(db);
         await _createV4(db);
+        await _createV5(db);
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) await _createV2(db);
@@ -39,6 +65,7 @@ class Db {
           await _createAudit(db);
         }
         if (oldV < 4) await _createV4(db);
+        if (oldV < 5) await _createV5(db);
       },
     );
     return _db!;
@@ -92,6 +119,38 @@ class Db {
         created TEXT NOT NULL
       )''');
     await db.execute('ALTER TABLE members ADD COLUMN portal_pin TEXT');
+  }
+
+  static Future<void> _createV5(Database db) async {
+    await db.execute("ALTER TABLE transactions ADD COLUMN status TEXT DEFAULT 'approved'");
+    await db.execute('ALTER TABLE transactions ADD COLUMN recorded_by TEXT');
+    await db.execute('ALTER TABLE transactions ADD COLUMN decided_by TEXT');
+    await db.execute('ALTER TABLE transactions ADD COLUMN decided_at TEXT');
+    await db.execute('ALTER TABLE transactions ADD COLUMN reject_reason TEXT');
+    await db.execute('ALTER TABLE transactions ADD COLUMN branch_id INTEGER DEFAULT 1');
+    await db.execute('ALTER TABLE members ADD COLUMN branch_id INTEGER DEFAULT 1');
+    await db.execute('ALTER TABLE members ADD COLUMN leadership_role TEXT');
+    await db.execute('ALTER TABLE services ADD COLUMN branch_id INTEGER DEFAULT 1');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS branches(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        location TEXT,
+        pastor TEXT
+      )''');
+    await db.insert('branches', {'id': 1, 'name': 'Main Branch'},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS departments(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        leader_id INTEGER,
+        description TEXT
+      )''');
+    for (final d in kDefaultDepartments) {
+      await db.insert('departments', {'name': d},
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
   }
 
   static Future<void> _createAudit(Database db) async {
@@ -156,16 +215,19 @@ class Db {
 
   static Future<List<Rec>> members([String q = '']) async {
     final db = await open();
-    if (q.isEmpty) {
-      return db.query('members', orderBy: 'name COLLATE NOCASE');
+    final where = <String>[];
+    final args = <Object?>[];
+    if (q.isNotEmpty) {
+      where.add('(name LIKE ? OR phone LIKE ? OR location LIKE ?)');
+      final like = '%$q%';
+      args.addAll([like, like, like]);
     }
-    final like = '%$q%';
-    return db.query(
-      'members',
-      where: 'name LIKE ? OR phone LIKE ? OR location LIKE ?',
-      whereArgs: [like, like, like],
-      orderBy: 'name COLLATE NOCASE',
-    );
+    final f = branchFilter;
+    if (f != null) where.add('COALESCE(branch_id, 1) = $f');
+    return db.query('members',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'name COLLATE NOCASE');
   }
 
   static Future<Rec?> memberById(int id) async {
@@ -176,8 +238,8 @@ class Db {
 
   static Future<int> memberCount() async {
     final db = await open();
-    return Sqflite.firstIntValue(
-            await db.rawQuery('SELECT COUNT(*) FROM members')) ??
+    return Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COUNT(*) FROM members${_bsql('branch_id', hasWhere: false)}')) ??
         0;
   }
 
@@ -188,6 +250,7 @@ class Db {
     if (isNew) {
       data.remove('id');
       data['created'] = DateTime.now().toIso8601String();
+      data['branch_id'] ??= currentBranch;
       await db.insert('members', data);
     } else {
       await db.update('members', data, where: 'id=?', whereArgs: [data['id']]);
@@ -220,7 +283,8 @@ class Db {
 
   static Future<List<Rec>> services() async {
     final db = await open();
-    return db.rawQuery('$_serviceSql ORDER BY s.date DESC, s.id DESC');
+    return db.rawQuery(
+        '$_serviceSql${_bsql('s.branch_id', hasWhere: false)} ORDER BY s.date DESC, s.id DESC');
   }
 
   static Future<Rec?> serviceById(int id) async {
@@ -235,6 +299,7 @@ class Db {
       'name': name,
       'date': date,
       'created': DateTime.now().toIso8601String(),
+      'branch_id': currentBranch,
     });
     await audit('attendance', 'Started service', '$name ($date)');
     _bump();
@@ -302,14 +367,14 @@ class Db {
   static Future<List<Rec>> transactions(DateTime month) async {
     final db = await open();
     return db.rawQuery(
-        'SELECT t.*, m.name AS member_name FROM transactions t LEFT JOIN members m ON m.id = t.member_id WHERE t.date >= ? AND t.date < ? ORDER BY t.date DESC, t.id DESC',
+        'SELECT t.*, m.name AS member_name FROM transactions t LEFT JOIN members m ON m.id = t.member_id WHERE t.date >= ? AND t.date < ?${_bsql('t.branch_id')} ORDER BY t.date DESC, t.id DESC',
         _monthRange(month));
   }
 
   static Future<Map<String, double>> totals(DateTime month) async {
     final db = await open();
     final rows = await db.rawQuery(
-        'SELECT type, SUM(amount) AS total FROM transactions WHERE date >= ? AND date < ? GROUP BY type',
+        "SELECT type, SUM(amount) AS total FROM transactions WHERE date >= ? AND date < ? AND COALESCE(status,'approved')='approved'${_bsql('branch_id')} GROUP BY type",
         _monthRange(month));
     final out = <String, double>{'income': 0.0, 'expense': 0.0};
     for (final r in rows) {
@@ -324,6 +389,9 @@ class Db {
     final isNew = data['id'] == null;
     if (isNew) {
       data.remove('id');
+      data['branch_id'] ??= currentBranch;
+      data['recorded_by'] = auditActor;
+      data['status'] ??= 'approved';
       await db.insert('transactions', data);
     } else {
       await db
@@ -332,7 +400,7 @@ class Db {
     await audit(
         'finance',
         isNew ? 'Recorded ${data['type']}' : 'Edited ${data['type']}',
-        '${data['category']} - ${((data['amount'] as num?) ?? 0).toStringAsFixed(2)} (${data['date']})');
+        '${data['category']} - ${((data['amount'] as num?) ?? 0).toStringAsFixed(2)} (${data['date']}) [${data['status']}]');
     _bump();
   }
 
@@ -358,26 +426,26 @@ class Db {
   static Future<List<Rec>> memberAttendanceStats() async {
     final db = await open();
     return db.rawQuery(
-        'SELECT m.id, m.name, COUNT(a.id) AS c FROM members m LEFT JOIN attendance a ON a.member_id = m.id GROUP BY m.id ORDER BY c DESC, m.name COLLATE NOCASE');
+        'SELECT m.id, m.name, COUNT(a.id) AS c FROM members m LEFT JOIN attendance a ON a.member_id = m.id${_bsql('m.branch_id', hasWhere: false)} GROUP BY m.id ORDER BY c DESC, m.name COLLATE NOCASE');
   }
 
   static Future<List<Rec>> membersPerMonth() async {
     final db = await open();
     return db.rawQuery(
-        'SELECT substr(created, 1, 7) AS ym, COUNT(*) AS c FROM members WHERE created IS NOT NULL GROUP BY ym ORDER BY ym');
+        "SELECT substr(created, 1, 7) AS ym, COUNT(*) AS c FROM members WHERE created IS NOT NULL${_bsql('branch_id')} GROUP BY ym ORDER BY ym");
   }
 
   static Future<List<Rec>> cashflow() async {
     final db = await open();
     return db.rawQuery(
-        'SELECT substr(date, 1, 7) AS ym, type, SUM(amount) AS total FROM transactions GROUP BY ym, type ORDER BY ym');
+        "SELECT substr(date, 1, 7) AS ym, type, SUM(amount) AS total FROM transactions WHERE COALESCE(status,'approved')='approved'${_bsql('branch_id')} GROUP BY ym, type ORDER BY ym");
   }
 
   static Future<List<Rec>> categoryTotals(DateTime month, String type) async {
     final db = await open();
     final args = <Object?>[type, ..._monthRange(month)];
     return db.rawQuery(
-        'SELECT category, SUM(amount) AS total FROM transactions WHERE type=? AND date >= ? AND date < ? GROUP BY category ORDER BY total DESC',
+        "SELECT category, SUM(amount) AS total FROM transactions WHERE type=? AND date >= ? AND date < ? AND COALESCE(status,'approved')='approved'${_bsql('branch_id')} GROUP BY category ORDER BY total DESC",
         args);
   }
 
@@ -412,8 +480,10 @@ class Db {
   /// Members whose birthday falls within [withinDays], soonest first.
   static Future<List<Rec>> birthdays(int withinDays) async {
     final db = await open();
+    final f = branchFilter;
     final rows = await db.query('members',
-        where: "dob IS NOT NULL AND dob != ''");
+        where:
+            "dob IS NOT NULL AND dob != ''${f == null ? '' : ' AND COALESCE(branch_id, 1) = $f'}");
     final out = <Rec>[];
     for (final r in rows) {
       final days = daysUntilBirthday(r['dob'] as String?);
@@ -430,13 +500,13 @@ class Db {
   static Future<List<Rec>> memberGroups() async {
     final db = await open();
     return db.rawQuery(
-        "SELECT COALESCE(NULLIF(group_name, ''), 'General') AS grp, COUNT(*) AS c FROM members GROUP BY grp ORDER BY c DESC");
+        "SELECT COALESCE(NULLIF(group_name, ''), 'General') AS grp, COUNT(*) AS c FROM members${_bsql('branch_id', hasWhere: false)} GROUP BY grp ORDER BY c DESC");
   }
 
   static Future<List<Rec>> genderCounts() async {
     final db = await open();
     return db.rawQuery(
-        "SELECT COALESCE(NULLIF(gender, ''), 'Not set') AS g, COUNT(*) AS c FROM members GROUP BY g ORDER BY c DESC");
+        "SELECT COALESCE(NULLIF(gender, ''), 'Not set') AS g, COUNT(*) AS c FROM members${_bsql('branch_id', hasWhere: false)} GROUP BY g ORDER BY c DESC");
   }
 
   // ---------------------------------------------------------- member portal
@@ -516,6 +586,162 @@ class Db {
   static Future<List<Rec>> allGivingRows() async {
     final db = await open();
     return db.rawQuery(
-        "SELECT member_id, category, amount, date FROM transactions WHERE type='income' AND member_id IS NOT NULL ORDER BY date DESC, id DESC");
+        "SELECT member_id, category, amount, date FROM transactions WHERE type='income' AND member_id IS NOT NULL AND COALESCE(status,'approved')='approved' ORDER BY date DESC, id DESC");
+  }
+
+  // ------------------------------------------------- finance approvals
+
+  static Future<void> decideTransaction(int id, bool approve,
+      {String reason = ''}) async {
+    final db = await open();
+    await db.update(
+        'transactions',
+        {
+          'status': approve ? 'approved' : 'rejected',
+          'decided_by': auditActor,
+          'decided_at': DateTime.now().toIso8601String(),
+          'reject_reason': approve ? null : reason,
+        },
+        where: 'id=?',
+        whereArgs: [id]);
+    await audit('finance', approve ? 'Approved entry' : 'Rejected entry',
+        '#$id${reason.isEmpty ? '' : ' - $reason'}');
+    _bump();
+  }
+
+  static Future<int> pendingCount() async {
+    final db = await open();
+    return Sqflite.firstIntValue(await db.rawQuery(
+            "SELECT COUNT(*) FROM transactions WHERE status='pending'${_bsql('branch_id')}")) ??
+        0;
+  }
+
+  static Future<List<Rec>> pendingTransactions() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT t.*, m.name AS member_name FROM transactions t LEFT JOIN members m ON m.id = t.member_id WHERE t.status='pending'${_bsql('t.branch_id')} ORDER BY t.date DESC, t.id DESC");
+  }
+
+  // ----------------------------------------- departments and leadership
+
+  static Future<List<Rec>> departments() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT d.*, m.name AS leader_name, (SELECT COUNT(*) FROM members x WHERE COALESCE(NULLIF(x.group_name, ''), 'General') = d.name) AS cnt FROM departments d LEFT JOIN members m ON m.id = d.leader_id ORDER BY d.name COLLATE NOCASE");
+  }
+
+  static Future<void> saveDepartment(Rec r) async {
+    final db = await open();
+    final data = Map<String, Object?>.from(r);
+    final isNew = data['id'] == null;
+    if (isNew) {
+      data.remove('id');
+      await db.insert('departments', data,
+          conflictAlgorithm: ConflictAlgorithm.ignore);
+    } else {
+      final old = await db
+          .query('departments', where: 'id=?', whereArgs: [data['id']]);
+      await db.update('departments', data, where: 'id=?', whereArgs: [data['id']]);
+      if (old.isNotEmpty && old.first['name'] != data['name']) {
+        await db.update('members', {'group_name': data['name']},
+            where: 'group_name=?', whereArgs: [old.first['name']]);
+      }
+    }
+    await audit('members', isNew ? 'Added department' : 'Edited department',
+        (data['name'] ?? '').toString());
+    _bump();
+  }
+
+  static Future<void> deleteDepartment(int id) async {
+    final db = await open();
+    await db.delete('departments', where: 'id=?', whereArgs: [id]);
+    await audit('members', 'Deleted department', '#$id');
+    _bump();
+  }
+
+  static Future<List<Rec>> leaders() async {
+    final db = await open();
+    return db.rawQuery(
+        "SELECT * FROM members WHERE leadership_role IS NOT NULL AND leadership_role != ''${_bsql('branch_id')} ORDER BY name COLLATE NOCASE");
+  }
+
+  // ----------------------------------------------------------- branches
+
+  static Future<List<Rec>> branches() async {
+    final db = await open();
+    return db.query('branches', orderBy: 'id');
+  }
+
+  static Future<void> saveBranch(Rec r) async {
+    final db = await open();
+    final data = Map<String, Object?>.from(r);
+    final isNew = data['id'] == null;
+    if (isNew) {
+      data.remove('id');
+      await db.insert('branches', data);
+    } else {
+      await db.update('branches', data, where: 'id=?', whereArgs: [data['id']]);
+    }
+    await audit('admin', isNew ? 'Added branch' : 'Edited branch',
+        (data['name'] ?? '').toString());
+    _bump();
+  }
+
+  /// Returns an error message, or null when the branch was deleted.
+  static Future<String?> deleteBranch(int id) async {
+    if (id == 1) return 'The main branch cannot be deleted.';
+    final db = await open();
+    var used = 0;
+    for (final t in const ['members', 'services', 'transactions']) {
+      used += Sqflite.firstIntValue(await db
+              .rawQuery('SELECT COUNT(*) FROM $t WHERE branch_id=?', [id])) ??
+          0;
+    }
+    if (used > 0) return 'This branch already has records, so it cannot be deleted.';
+    await db.delete('branches', where: 'id=?', whereArgs: [id]);
+    await audit('admin', 'Deleted branch', '#$id');
+    _bump();
+    return null;
+  }
+
+  static Future<List<Rec>> branchSummary(DateTime month) async {
+    final db = await open();
+    final range = _monthRange(month);
+    final out = <Rec>[];
+    for (final b in await branches()) {
+      final id = b['id'] as int;
+      final members = Sqflite.firstIntValue(await db.rawQuery(
+              'SELECT COUNT(*) FROM members WHERE COALESCE(branch_id,1)=?', [id])) ??
+          0;
+      final svc = await db.rawQuery(
+          'SELECT COUNT(DISTINCT s.id) AS n, COUNT(a.id) AS present FROM services s LEFT JOIN attendance a ON a.service_id = s.id WHERE COALESCE(s.branch_id,1)=?',
+          [id]);
+      final n = ((svc.first['n'] as num?) ?? 0).toInt();
+      final present = ((svc.first['present'] as num?) ?? 0).toInt();
+      final money = await db.rawQuery(
+          "SELECT type, SUM(amount) AS total FROM transactions WHERE COALESCE(status,'approved')='approved' AND COALESCE(branch_id,1)=? AND date >= ? AND date < ? GROUP BY type",
+          [id, range[0], range[1]]);
+      var income = 0.0;
+      var expense = 0.0;
+      for (final r in money) {
+        final v = ((r['total'] as num?) ?? 0).toDouble();
+        if (r['type'] == 'income') {
+          income = v;
+        } else {
+          expense = v;
+        }
+      }
+      out.add({
+        'id': id,
+        'name': b['name'],
+        'location': b['location'],
+        'members': members,
+        'services': n,
+        'avg': n == 0 ? 0.0 : present / n,
+        'income': income,
+        'expense': expense,
+      });
+    }
+    return out;
   }
 }

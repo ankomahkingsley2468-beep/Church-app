@@ -262,7 +262,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final role = widget.role;
     final autoLock = readAutoLockMinutes(widget.prefs);
-    final staffRoles = [UserRole.pastor, UserRole.usher, UserRole.viewer];
+    final staffRoles = [
+      UserRole.pastor,
+      UserRole.secretary,
+      UserRole.usher,
+      UserRole.viewer
+    ];
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),

@@ -35,6 +35,7 @@ class _HomeTabState extends State<HomeTab> {
   List<Rec> birthdays = [];
   bool _backingUp = false;
   bool _bannerDismissed = false;
+  int pending = 0;
 
   @override
   void initState() {
@@ -54,12 +55,14 @@ class _HomeTabState extends State<HomeTab> {
     final s = await Db.services();
     final t = await Db.totals(DateTime.now());
     final b = await Db.birthdays(30);
+    final pc = await Db.pendingCount();
     if (!mounted) return;
     setState(() {
       members = m;
       lastService = s.isEmpty ? null : s.first;
       totals = t;
       birthdays = b;
+      pending = pc;
     });
   }
 
@@ -138,6 +141,24 @@ class _HomeTabState extends State<HomeTab> {
             onPressed: () => setState(() => _bannerDismissed = true),
             icon: const Icon(Icons.close, size: 18, color: Color(0xFF92400E)),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pendingBanner() {
+    return AppCard(
+      onTap: () => widget.goTo(3),
+      child: Row(
+        children: [
+          const Icon(Icons.pending_actions, color: kAmber),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+                '$pending finance entr${pending == 1 ? 'y needs' : 'ies need'} your approval',
+                style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          const Icon(Icons.chevron_right, color: kMuted),
         ],
       ),
     );
@@ -225,13 +246,13 @@ class _HomeTabState extends State<HomeTab> {
             icon: Icons.add_circle,
             label: 'Add\nincome',
             color: kGreen,
-            onTap: () => _push(const TransactionForm(type: 'income'))),
+            onTap: () => _push(TransactionForm(type: 'income', role: role))),
       if (role.canViewAccounts)
         _Action(
             icon: Icons.remove_circle,
             label: 'Add\nexpense',
             color: kRed,
-            onTap: () => _push(const TransactionForm(type: 'expense'))),
+            onTap: () => _push(TransactionForm(type: 'expense', role: role))),
     ];
 
     return Scaffold(
@@ -299,6 +320,7 @@ class _HomeTabState extends State<HomeTab> {
               ),
             ),
             if (showBanner) _backupBanner(meta),
+            if (role.canApproveFinance && pending > 0) _pendingBanner(),
             const SizedBox(height: 14),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

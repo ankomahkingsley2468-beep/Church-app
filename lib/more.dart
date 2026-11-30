@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'analysis.dart';
 import 'export.dart';
+import 'documents.dart';
 import 'messages.dart';
+import 'organization.dart';
 import 'portal.dart';
 import 'settings.dart';
 import 'util.dart';
@@ -101,6 +103,17 @@ class MoreTab extends StatelessWidget {
                     _item(context, Icons.public, kGreen, 'Member portal',
                         'Announcements, sermons, events and member sign-in',
                         page: PortalHub(prefs: prefs, role: role)),
+                  if (role.canManagePortal)
+                    _item(context, Icons.groups, kBlue, 'Departments',
+                        'Choir, youth, ushers and their leaders',
+                        page: DepartmentsScreen(role: role)),
+                  _item(context, Icons.workspace_premium, kAmber, 'Leadership',
+                      'Pastors, elders, deacons and department heads',
+                      page: LeadershipScreen(role: role)),
+                  if (role.canSeeAllBranches)
+                    _item(context, Icons.account_tree, kNavy, 'Branches',
+                        'Branch list, switch view and consolidated figures',
+                        page: BranchesScreen(prefs: prefs, role: role)),
                   if (role.canMessage)
                     _item(context, Icons.sms, kAmber, 'Send messages',
                         'SMS and WhatsApp to members',
@@ -211,6 +224,21 @@ class _ExportScreenState extends State<ExportScreen> {
     );
   }
 
+  Future<void> _idCards() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await shareIdCardSheet(widget.church);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Could not create the ID cards: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final church = widget.church;
@@ -253,6 +281,35 @@ class _ExportScreenState extends State<ExportScreen> {
                   icon: const Icon(Icons.chevron_right),
                   onPressed: () => setState(() =>
                       month = DateTime(month.year, month.month + 1)),
+                ),
+              ],
+            ),
+          ),
+          _card('Branch summary', 'Every branch side by side for the month',
+              Icons.account_tree, () => branchReport(church, month)),
+          AppCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.badge, color: kNavy),
+                    SizedBox(width: 10),
+                    Text('Member ID cards',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                const Text(
+                    'Photo, name, member number and QR code. 10 cards per A4 page, ready to print and cut.',
+                    style: TextStyle(color: kMuted, fontSize: 12)),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: bigButton,
+                  onPressed: busy ? null : _idCards,
+                  icon: const Icon(Icons.picture_as_pdf),
+                  label: const Text('Create ID cards (PDF)'),
                 ),
               ],
             ),

@@ -10,7 +10,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'db.dart';
 import 'util.dart';
 
-const _pinKeys = ['pin_admin', 'pin_pastor', 'pin_usher', 'pin_viewer'];
+const _pinKeys = [
+  'pin_admin',
+  'pin_pastor',
+  'pin_secretary',
+  'pin_usher',
+  'pin_viewer'
+];
 
 Future<String> _photosDir() async {
   final dir = await getApplicationDocumentsDirectory();

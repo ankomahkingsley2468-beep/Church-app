@@ -95,6 +95,8 @@ class _GateState extends State<Gate> with WidgetsBindingObserver {
 
   void _signIn(UserRole role) {
     auditActor = role.label;
+    final sp = prefs;
+    if (sp != null) Db.applyBranchPrefs(sp, role);
     setState(() {
       lastRole = role;
       activeRole = role;
@@ -160,6 +162,7 @@ class _SetupScreenState extends State<SetupScreen> {
   final adminPin = TextEditingController();
   final adminPin2 = TextEditingController();
   final pastorPin = TextEditingController();
+  final secretaryPin = TextEditingController();
   final usherPin = TextEditingController();
   final viewerPin = TextEditingController();
   String? error;
@@ -182,7 +185,8 @@ class _SetupScreenState extends State<SetupScreen> {
       setState(() => error = 'The two Admin PINs do not match');
       return;
     }
-    if (_badOptional(pastorPin) ||
+    if (_badOptional(secretaryPin) ||
+        _badOptional(pastorPin) ||
         _badOptional(usherPin) ||
         _badOptional(viewerPin)) {
       setState(() => error = 'Staff PINs must be at least 4 digits');
@@ -192,6 +196,9 @@ class _SetupScreenState extends State<SetupScreen> {
     await setRolePin(widget.prefs, UserRole.admin, adminPin.text);
     if (pastorPin.text.isNotEmpty) {
       await setRolePin(widget.prefs, UserRole.pastor, pastorPin.text);
+    }
+    if (secretaryPin.text.isNotEmpty) {
+      await setRolePin(widget.prefs, UserRole.secretary, secretaryPin.text);
     }
     if (usherPin.text.isNotEmpty) {
       await setRolePin(widget.prefs, UserRole.usher, usherPin.text);
@@ -270,6 +277,7 @@ class _SetupScreenState extends State<SetupScreen> {
           const SizedBox(height: 8),
           _pinField(pastorPin, 'Pastor / Finance PIN',
               Icons.account_balance_wallet_outlined),
+          _pinField(secretaryPin, 'Financial Secretary PIN', Icons.receipt_long),
           _pinField(usherPin, 'Usher PIN', Icons.fact_check_outlined),
           _pinField(viewerPin, 'Member / Viewer PIN', Icons.visibility_outlined),
           if (info != null)
@@ -446,7 +454,7 @@ class _MainShellState extends State<MainShell> {
       ),
       MembersTab(role: role),
       AttendanceTab(role: role),
-      if (showAccounts) const AccountsTab(),
+      if (showAccounts) AccountsTab(role: role),
       MoreTab(prefs: widget.prefs, role: role, onLock: widget.onLock),
     ];
 
