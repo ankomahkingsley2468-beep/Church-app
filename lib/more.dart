@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'analysis.dart';
 import 'export.dart';
+import 'cloud_screen.dart';
 import 'documents.dart';
 import 'messages.dart';
 import 'organization.dart';
@@ -114,6 +115,9 @@ class MoreTab extends StatelessWidget {
                     _item(context, Icons.account_tree, kNavy, 'Branches',
                         'Branch list, switch view and consolidated figures',
                         page: BranchesScreen(prefs: prefs, role: role)),
+                  _item(context, Icons.cloud_sync, kBlue, 'Cloud sync',
+                      'Online database and automatic sync between phones',
+                      page: CloudScreen(prefs: prefs, role: role)),
                   if (role.canMessage)
                     _item(context, Icons.sms, kAmber, 'Send messages',
                         'SMS and WhatsApp to members',

@@ -48,13 +48,14 @@ class Db {
     final path = await dbPath();
     _db = await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: (db, v) async {
         await _createMembers(db);
         await _createV2(db);
         await _createAudit(db);
         await _createV4(db);
         await _createV5(db);
+        await _createV6(db);
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) await _createV2(db);
@@ -66,6 +67,7 @@ class Db {
         }
         if (oldV < 4) await _createV4(db);
         if (oldV < 5) await _createV5(db);
+        if (oldV < 6) await _createV6(db);
       },
     );
     return _db!;
@@ -151,6 +153,113 @@ class Db {
       await db.insert('departments', {'name': d},
           conflictAlgorithm: ConflictAlgorithm.ignore);
     }
+  }
+
+  /// Tables that are copied to the central database.
+  static const syncTables = [
+    'branches',
+    'departments',
+    'members',
+    'services',
+    'attendance',
+    'transactions',
+    'announcements',
+    'sermons',
+    'events',
+    'messages',
+  ];
+
+  /// Adds change tracking: every synced row gets a unique id (uid), the
+  /// revision last seen on the server (rev), a "needs upload" flag (dirty)
+  /// and the data as last synced (base, used to merge edits safely).
+  static Future<void> _createV6(Database db) async {
+    await db.execute('CREATE TABLE IF NOT EXISTS sync_state(key TEXT PRIMARY KEY, value TEXT)');
+    await db.execute("INSERT OR IGNORE INTO sync_state(key, value) VALUES('applying', '0')");
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_tombstones(
+        tbl TEXT NOT NULL,
+        uid TEXT NOT NULL,
+        base_rev INTEGER,
+        created TEXT,
+        PRIMARY KEY(tbl, uid)
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        kind TEXT,
+        pushed INTEGER DEFAULT 0,
+        pulled INTEGER DEFAULT 0,
+        conflicts INTEGER DEFAULT 0,
+        ok INTEGER DEFAULT 1,
+        message TEXT
+      )''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS sync_conflicts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        tbl TEXT,
+        label TEXT,
+        field TEXT,
+        local_value TEXT,
+        server_value TEXT,
+        resolution TEXT
+      )''');
+    for (final t in syncTables) {
+      await db.execute('ALTER TABLE $t ADD COLUMN uid TEXT');
+      await db.execute('ALTER TABLE $t ADD COLUMN rev INTEGER DEFAULT 0');
+      await db.execute('ALTER TABLE $t ADD COLUMN dirty INTEGER DEFAULT 1');
+      await db.execute('ALTER TABLE $t ADD COLUMN base TEXT');
+      await db.execute('UPDATE $t SET uid = lower(hex(randomblob(16))) WHERE uid IS NULL');
+      await db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_${t}_uid ON $t(uid)');
+      await db.execute(
+          'CREATE TRIGGER IF NOT EXISTS trg_${t}_ai AFTER INSERT ON $t WHEN NEW.uid IS NULL BEGIN UPDATE $t SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END');
+      await db.execute(
+          "CREATE TRIGGER IF NOT EXISTS trg_${t}_au AFTER UPDATE ON $t WHEN (SELECT value FROM sync_state WHERE key='applying') IS NOT '1' AND NEW.dirty = OLD.dirty AND NEW.rev = OLD.rev BEGIN UPDATE $t SET dirty = 1 WHERE id = NEW.id; END");
+      await db.execute(
+          "CREATE TRIGGER IF NOT EXISTS trg_${t}_ad AFTER DELETE ON $t WHEN OLD.rev > 0 AND (SELECT value FROM sync_state WHERE key='applying') IS NOT '1' BEGIN INSERT OR REPLACE INTO sync_tombstones(tbl, uid, base_rev, created) VALUES ('$t', OLD.uid, OLD.rev, datetime('now')); END");
+    }
+    // Every phone starts with the same main branch and default departments,
+    // so they must share the same ids.
+    await db.execute("UPDATE branches SET uid = 'branch-main' WHERE id = 1");
+    for (final d in kDefaultDepartments) {
+      await db.execute('UPDATE departments SET uid = ? WHERE name = ?',
+          ['dept-${d.toLowerCase().replaceAll(' ', '-')}', d]);
+    }
+  }
+
+  static Future<int> syncPending() async {
+    final db = await open();
+    var n = 0;
+    for (final t in syncTables) {
+      n += Sqflite.firstIntValue(
+              await db.rawQuery('SELECT COUNT(*) FROM $t WHERE dirty = 1')) ??
+          0;
+    }
+    n += Sqflite.firstIntValue(
+            await db.rawQuery('SELECT COUNT(*) FROM sync_tombstones')) ??
+        0;
+    return n;
+  }
+
+  /// Used when a phone is connected to a different cloud account: every
+  /// record is treated as new again so it uploads to the new church.
+  static Future<void> resetSyncState() async {
+    final db = await open();
+    for (final t in syncTables) {
+      await db.execute('UPDATE $t SET rev = 0, base = NULL, dirty = 1');
+    }
+    await db.execute('DELETE FROM sync_tombstones');
+  }
+
+  static Future<List<Rec>> syncLogs() async {
+    final db = await open();
+    return db.query('sync_log', orderBy: 'id DESC', limit: 40);
+  }
+
+  static Future<List<Rec>> syncConflicts() async {
+    final db = await open();
+    return db.query('sync_conflicts', orderBy: 'id DESC', limit: 40);
   }
 
   static Future<void> _createAudit(Database db) async {

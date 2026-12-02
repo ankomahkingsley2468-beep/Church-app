@@ -8,6 +8,7 @@ import 'accounts.dart';
 import 'attendance.dart';
 import 'auth.dart';
 import 'backup.dart';
+import 'cloud.dart';
 import 'db.dart';
 import 'home.dart';
 import 'members.dart';
@@ -437,6 +438,19 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Starts automatic upload/download when cloud sync has been set up.
+    CloudSync.instance.start(widget.prefs);
+  }
+
+  @override
+  void dispose() {
+    CloudSync.instance.stop();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

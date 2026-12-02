@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'accounts.dart';
 import 'attendance.dart';
 import 'backup.dart';
+import 'cloud_screen.dart';
 import 'db.dart';
 import 'members.dart';
 import 'util.dart';
@@ -272,6 +273,8 @@ class _HomeTabState extends State<HomeTab> {
                             style: const TextStyle(
                                 color: Colors.white70, fontSize: 14)),
                       ),
+                      CloudChip(prefs: widget.prefs, role: role),
+                      const SizedBox(width: 6),
                       RoleBadge(role.label),
                       IconButton(
                         onPressed: widget.onLock,
