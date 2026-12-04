@@ -165,7 +165,7 @@ class _PortalHubState extends State<PortalHub> {
                   ? null
                   : () {
                       Navigator.pop(ctx);
-                      Share.share('Welcome to $church online. Open: $url');
+                      Share.share('Welcome to $church online. Open: ${memberLink(widget.prefs)}');
                     },
             ),
             const SizedBox(height: 8),
@@ -302,6 +302,7 @@ class _PortalSetupState extends State<PortalSetup> {
   late final TextEditingController url, secret, giving;
   bool showSecret = false;
   bool photos = true;
+  bool pwa = true;
   String? msg;
   bool msgOk = true;
   bool busy = false;
@@ -314,6 +315,7 @@ class _PortalSetupState extends State<PortalSetup> {
     secret = TextEditingController(text: p.getString('portal_secret') ?? '');
     giving = TextEditingController(text: p.getString('giving_info') ?? '');
     photos = p.getBool('portal_photos') ?? true;
+    pwa = p.getBool('portal_pwa') ?? true;
   }
 
   Future<void> _save() async {
@@ -322,6 +324,7 @@ class _PortalSetupState extends State<PortalSetup> {
     await p.setString('portal_secret', secret.text.trim());
     await p.setString('giving_info', giving.text.trim());
     await p.setBool('portal_photos', photos);
+    await p.setBool('portal_pwa', pwa);
     await Db.audit('admin', 'Updated portal setup');
     if (mounted) {
       setState(() {
@@ -442,6 +445,27 @@ class _PortalSetupState extends State<PortalSetup> {
                       hint: 'e.g. MTN MoMo 024 000 0000 (Grace Chapel)'),
             ),
             const SizedBox(height: 14),
+            const Text('Link members receive',
+                style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                    label: const Text('Installable app (recommended)'),
+                    selected: pwa,
+                    onSelected: (_) => setState(() => pwa = true)),
+                ChoiceChip(
+                    label: const Text('Simple web page'),
+                    selected: !pwa,
+                    onSelected: (_) => setState(() => pwa = false)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+                'The installable app can be added to the phone\u2019s home screen and opens offline with the last saved information.',
+                style: TextStyle(color: kMuted, fontSize: 12)),
+            const SizedBox(height: 14),
             const Text('Member photos',
                 style: TextStyle(fontWeight: FontWeight.w700, color: kNavy)),
             const SizedBox(height: 6),
@@ -528,10 +552,10 @@ class _InviteScreenState extends State<InviteScreen> {
   String _message(Rec m) {
     final church = widget.prefs.getString('church') ?? 'our church';
     final name = _t(m['name']).split(' ').first;
-    return 'Hello $name, welcome to $church online! Open ${portalUrl(widget.prefs)} and sign in with your phone number ${_t(m['phone'])} and PIN ${_t(m['portal_pin'])}. God bless you.';
+    return 'Hello $name, welcome to $church online! Open ${memberLink(widget.prefs)} and sign in with your phone number ${_t(m['phone'])} and PIN ${_t(m['portal_pin'])}. God bless you.';
   }
 
-  bool _valid(Rec m) => intlPhone(_t(m['phone'])).length >= 11;
+  bool _valid(Rec m) => validPhone(_t(m['phone']));
 
   void _toast(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));

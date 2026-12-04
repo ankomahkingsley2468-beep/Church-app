@@ -16,6 +16,9 @@ const kApkLink =
 const kBackendCodeLink =
     'https://raw.githubusercontent.com/ankomahkingsley2468-beep/Church-app/main/portal/Code.gs';
 
+/// Where the installable member app is hosted (free GitHub Pages).
+const kPwaBase = 'https://ankomahkingsley2468-beep.github.io/Church-app/';
+
 class PortalException implements Exception {
   final String message;
   PortalException(this.message);
@@ -25,6 +28,16 @@ class PortalException implements Exception {
 
 String portalUrl(SharedPreferences prefs) =>
     (prefs.getString('portal_url') ?? '').trim();
+
+/// The link members open: the installable app, or the plain Apps Script page.
+String memberLink(SharedPreferences prefs) {
+  final u = portalUrl(prefs);
+  if (u.isEmpty) return '';
+  if (prefs.getBool('portal_pwa') ?? true) {
+    return '$kPwaBase?api=${Uri.encodeComponent(u)}';
+  }
+  return u;
+}
 
 bool portalConfigured(SharedPreferences prefs) =>
     portalUrl(prefs).isNotEmpty &&

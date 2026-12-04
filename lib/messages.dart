@@ -14,6 +14,13 @@ String intlPhone(String raw) {
   return d;
 }
 
+/// A usable phone number: Ghana numbers must have 9 digits after 233.
+bool validPhone(String raw) {
+  final d = intlPhone(raw);
+  if (d.startsWith('233')) return d.length == 12;
+  return d.length >= 10 && d.length <= 15;
+}
+
 Future<bool> _open(Uri uri) async {
   try {
     return await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -47,8 +54,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (mounted) setState(() => members = l);
   }
 
-  bool _hasPhone(Rec m) =>
-      intlPhone((m['phone'] as String?) ?? '').length >= 11;
+  bool _hasPhone(Rec m) => validPhone((m['phone'] as String?) ?? '');
 
   List<Rec> get _chosen => members
       .where((m) => selected.contains(m['id'] as int) && _hasPhone(m))

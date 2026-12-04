@@ -7,9 +7,15 @@
 create table if not exists public.churches (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 10),
   created_at timestamptz not null default now()
 );
+
+-- The project may already have a churches table: add what sync needs without touching other columns.
+alter table public.churches add column if not exists invite_code text;
+update public.churches set invite_code = substr(replace(gen_random_uuid()::text, '-', ''), 1, 10) where invite_code is null;
+alter table public.churches alter column invite_code set default substr(replace(gen_random_uuid()::text, '-', ''), 1, 10);
+alter table public.churches alter column invite_code set not null;
+create unique index if not exists churches_invite_code_key on public.churches (invite_code);
 
 create table if not exists public.memberships (
   church_id uuid not null references public.churches (id) on delete cascade,
